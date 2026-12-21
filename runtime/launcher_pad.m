@@ -1,4 +1,5 @@
 #import "launcher_pad.h"
+#import "launcher_ui.h"
 #include "input.h"
 
 @interface StwPadTab ()
@@ -19,24 +20,20 @@
 static NSString *pct(double v) { return [NSString stringWithFormat:@"%.0f%%", v * 100]; }
 
 - (NSTextField *)label:(NSString *)t at:(NSRect)r in:(NSView *)v bold:(BOOL)b {
-    NSTextField *l = [NSTextField labelWithString:t];
-    l.frame = r;
-    if (b) l.font = [NSFont boldSystemFontOfSize:13];
-    [v addSubview:l];
-    return l;
+    return stw_label(t, r, b ? StwLabelField : StwLabelBody, v);
 }
 - (NSSlider *)slider:(NSString *)name min:(double)lo max:(double)hi value:(double)v y:(CGFloat)y in:(NSView *)doc {
     [self label:name at:NSMakeRect(10, y + 3, 200, 18) in:doc bold:NO];
-    NSSlider *s = [NSSlider sliderWithValue:v minValue:lo maxValue:hi target:self action:@selector(optionChanged:)];
-    s.frame = NSMakeRect(215, y, 190, 24);
+    NSSlider *s = [StwSlider stwValue:v min:lo max:hi target:self action:@selector(optionChanged:)];
+    s.frame = NSMakeRect(215, y, 200, 24);
     [doc addSubview:s];
-    NSTextField *vl = [self label:pct(v) at:NSMakeRect(412, y + 3, 56, 18) in:doc bold:NO];
+    NSTextField *vl = [self label:pct(v) at:NSMakeRect(424, y + 3, 50, 18) in:doc bold:NO];
     [self.valueLabels addObject:vl];
     return s;
 }
 - (NSButton *)check:(NSString *)t on:(BOOL)on y:(CGFloat)y in:(NSView *)doc {
-    NSButton *b = [NSButton checkboxWithTitle:t target:self action:@selector(optionChanged:)];
-    b.frame = NSMakeRect(10, y, 450, 22);
+    NSButton *b = [StwCheck stwTitle:t target:self action:@selector(optionChanged:)];
+    b.frame = NSMakeRect(14, y, 480, 24);
     b.state = on ? NSControlStateValueOn : NSControlStateValueOff;
     [doc addSubview:b];
     return b;
@@ -55,8 +52,8 @@ static NSString *pct(double v) { return [NSString stringWithFormat:@"%.0f%%", v 
     self.rows = [NSMutableArray new];
     for (int o = 0; o < PO_COUNT; o++) {
         CGFloat y = top - (o + 1) * 30;
-        [self label:@(stw_pad_out_name(o)) at:NSMakeRect(10, y + 6, 200, 18) in:doc bold:NO];
-        NSPopUpButton *pb = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(215, y + 2, 250, 26) pullsDown:YES];
+        [self label:@(stw_pad_out_name(o)) at:NSMakeRect(14, y + 7, 200, 18) in:doc bold:NO];
+        NSPopUpButton *pb = [[StwPopup alloc] initWithFrame:NSMakeRect(215, y + 2, 270, 28) pullsDown:YES];
         [pb addItemWithTitle:@""];
         NSMenuItem *press = [pb.menu addItemWithTitle:@"Press a button..." action:@selector(rowMenu:) keyEquivalent:@""];
         press.target = self; press.tag = o * 1000 + 1;
@@ -81,12 +78,12 @@ static NSString *pct(double v) { return [NSString stringWithFormat:@"%.0f%%", v 
     NSView *v = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
     self.view = v;
     StwPadCfg c = stw_settings_get().pad;
-    self.status = [self label:@"" at:NSMakeRect(16, size.height - 36, size.width - 32, 34) in:v bold:NO];
+    self.status = [self label:@"" at:NSMakeRect(16, size.height - 40, size.width - 32, 34) in:v bold:NO];
+    self.status.font = stw_body(12, NO); self.status.textColor = stw_muted();
     self.status.lineBreakMode = NSLineBreakByWordWrapping;
     self.status.maximumNumberOfLines = 2;
     self.status.preferredMaxLayoutWidth = size.width - 32;
-    NSScrollView *sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(8, 40, size.width - 16, size.height - 84)];
-    sv.hasVerticalScroller = YES; sv.borderType = NSBezelBorder;
+    NSScrollView *sv = stw_scroll(NSMakeRect(6, 48, size.width - 12, size.height - 92));
     CGFloat docH = 14 * 30 + 16 * 30 + 80;
     NSView *doc = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, sv.contentSize.width, docH)];
     CGFloat y = docH - 34;
@@ -99,16 +96,16 @@ static NSString *pct(double v) { return [NSString stringWithFormat:@"%.0f%%", v 
     self.invRy = [self check:@"Invert camera stick vertically" on:c.invert_ry y:y in:doc]; y -= 26;
     self.invLy = [self check:@"Invert left stick vertically" on:c.invert_ly y:y in:doc]; y -= 26;
     self.swap = [self check:@"Swap A/B and X/Y (Nintendo-style layout)" on:c.swap_face y:y in:doc]; y -= 40;
-    [self label:@"Buttons: the game's button, then the controller input that triggers it" at:NSMakeRect(10, y + 8, 470, 16) in:doc bold:YES].font = [NSFont boldSystemFontOfSize:11];
+    stw_label(@"Buttons: the game's button, then the controller input", NSMakeRect(14, y + 8, 470, 16), StwLabelSection, doc);
     [self buildRows:doc topY:y + 4];
     sv.documentView = doc;
     [doc scrollPoint:NSMakePoint(0, docH)];
     [v addSubview:sv];
-    NSButton *reset = [NSButton buttonWithTitle:@"Reset controller settings" target:self action:@selector(resetAll:)];
-    reset.frame = NSMakeRect(8, 6, 190, 28);
+    StwButton *reset = [StwButton stwTitle:@"Reset to defaults" primary:NO target:self action:@selector(resetAll:)];
+    reset.frame = NSMakeRect(14, 9, 160, 30);
     [v addSubview:reset];
-    self.hint = [self label:@"Names use Xbox positions: A = bottom button (Cross), B = right (Circle), X = left (Square), Y = top (Triangle)." at:NSMakeRect(204, 4, size.width - 212, 32) in:v bold:NO];
-    self.hint.font = [NSFont systemFontOfSize:10];
+    self.hint = [self label:@"Names use Xbox positions: A = bottom button (Cross), B = right (Circle), X = left (Square), Y = top (Triangle)." at:NSMakeRect(186, 6, size.width - 198, 34) in:v bold:NO];
+    self.hint.font = stw_body(11, NO); self.hint.textColor = stw_muted();
     self.hint.lineBreakMode = NSLineBreakByWordWrapping;
     self.hint.maximumNumberOfLines = 2;
     self.hint.preferredMaxLayoutWidth = size.width - 212;

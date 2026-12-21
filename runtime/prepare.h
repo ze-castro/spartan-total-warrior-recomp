@@ -10,13 +10,14 @@ typedef void (*StwPrepStep)(int index, int total, const char *title, void *ctx);
 int stw_prepare_game(const char *game_root, StwPrepLog log, StwPrepStep step, volatile int *cancel, void *ctx, char *err, size_t errlen);
 #ifdef __OBJC__
 #import <Cocoa/Cocoa.h>
+#import "launcher_ui.h"
 /* The launcher's "Preparing the game" panel: progress, current step and the log of the tools. */
 @interface StwPrepareView : NSObject
 @property (strong) NSView *box;
 @property (strong) NSTextField *title, *stepLabel;
-@property (strong) NSProgressIndicator *bar;
+@property (strong) StwProgress *bar;
 @property (strong) NSTextView *logView;
-@property (strong) NSButton *cancelBtn, *retryBtn;
+@property (strong) StwButton *cancelBtn, *retryBtn;
 @property (assign) BOOL busy;
 @property (assign) volatile int cancelFlag;
 @property (copy) void (^completion)(BOOL ok);

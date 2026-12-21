@@ -38,6 +38,7 @@ cp "$BUILD"/vendor/capstone-*.whl "$APP/Contents/Resources/vendor/"
 rsync -a --exclude __pycache__ --exclude '*.pyc' tools/ "$APP/Contents/Resources/tools/"
 rsync -a --exclude __pycache__ --exclude harness.c runtime/ "$APP/Contents/Resources/runtime/"
 cp LICENSE THIRD_PARTY.md "$APP/Contents/Resources/"
+cp assets/logo.png "$APP/Contents/Resources/logo.png"     # the launcher header (runtime/launcher_ui.m, display_metal.m)
 # the cache key of what the first run builds: changes whenever the runtime or the translator changes
 BUILD_ID=$( (cd "$APP/Contents/Resources" && find tools runtime -type f ! -name '.DS_Store' | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-12) )
 echo "$BUILD_ID" > "$APP/Contents/Resources/build_id.txt"
@@ -45,7 +46,8 @@ echo "$BUILD_ID" > "$APP/Contents/Resources/build_id.txt"
 echo "== icon"
 ICONSET=$(mktemp -d)/AppIcon.iconset
 mkdir -p "$ICONSET"
-"$PY" scripts/make_icon.py "$ICONSET/icon_512x512@2x.png" 1024
+clang -fobjc-arc -w -framework Cocoa -o "$BUILD/make_icon" scripts/make_icon.m
+"$BUILD/make_icon" "$ICONSET/icon_512x512@2x.png" 1024
 for s in 16 32 64 128 256 512; do sips -z $s $s "$ICONSET/icon_512x512@2x.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null; done
 cp "$ICONSET/icon_32x32.png" "$ICONSET/icon_16x16@2x.png"
 cp "$ICONSET/icon_64x64.png" "$ICONSET/icon_32x32@2x.png"
@@ -72,7 +74,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Public domain (Unlicense) code; contains no game code or assets. You need your own game disc.</string>
+  <key>NSHumanReadableCopyright</key><string>MIT-licensed code; contains no game code or assets. You need your own game disc.</string>
 </dict>
 </plist>
 PLIST

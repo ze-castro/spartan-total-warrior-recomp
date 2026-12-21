@@ -16,6 +16,7 @@
 #include "xiso.h"
 #include "prepare.h"
 #import "launcher_pad.h"
+#import "launcher_ui.h"
 #include "gpu.h"
 
 static NSWindow *window;
@@ -235,8 +236,9 @@ static void act_full(void) {
 @property (strong) NSButton *bloomChk;
 @property (strong) NSTextField *gameStatus;
 @property (strong) StwPrepareView *prep;
-@property (strong) NSButton *chooseBtn, *playBtn, *cancelBtn;
-@property (strong) NSProgressIndicator *progress;
+@property (strong) StwButton *chooseBtn, *playBtn, *cancelBtn;
+@property (strong) NSTextField *gameTitle;
+@property (strong) StwProgress *progress;
 @property (assign) BOOL extracting;
 @property (assign) volatile BOOL cancelExtract;
 @end
@@ -252,13 +254,7 @@ static double slider_from_sens(double v) { return log(v / 0.0333) / log(60.0); }
 - (void)sliderChanged:(id)sender { (void)sender; self.sensLabel.stringValue = [NSString stringWithFormat:@"%.0f%%", sens_from_slider(self.sens.doubleValue) / 0.13333 * 100]; }
 - (void)play:(id)sender { (void)sender; if (!self.extracting && ([self gameReady] || getenv("STW_LAUNCHERSHOT"))) [NSApp stopModal]; }
 - (void)quit:(id)sender { (void)sender; _exit(0); }
-- (NSTextField *)label:(NSString *)t at:(NSRect)r bold:(BOOL)b in:(NSView *)v {
-    NSTextField *l = [NSTextField labelWithString:t];
-    l.frame = r;
-    if (b) l.font = [NSFont boldSystemFontOfSize:13];
-    [v addSubview:l];
-    return l;
-}
+- (NSTextField *)label:(NSString *)t at:(NSRect)r bold:(BOOL)b in:(NSView *)v { return stw_label(t, r, b ? StwLabelField : StwLabelBody, v); }
 
 
 /* ---- Game disc: pick the disc image (or an extracted folder) before the game starts ---- */
@@ -275,22 +271,27 @@ static int extract_cb(uint64_t done, uint64_t total, const char *name, void *ctx
     }
     return l.cancelExtract;
 }
+static NSString *tidy_path(const char *p) {                   /* the user's home folder shown as ~ (shorter, and no user name in screenshots) */
+    NSString *path = @(p), *home = getenv("HOME") ? @(getenv("HOME")) : NSHomeDirectory();
+    if (home.length > 1 && [path hasPrefix:[home stringByAppendingString:@"/"]]) return [@"~" stringByAppendingString:[path substringFromIndex:home.length]];
+    return path;
+}
 - (BOOL)gameReady { char err[256]; return stw_game_valid(stw_game_root(), err, sizeof err) && stw_lifted_ready(); }
 - (void)refreshGame {
     if (self.extracting || self.prep.busy) return;
     char verr[256];
     if (stw_game_valid(stw_game_root(), verr, sizeof verr) && !stw_lifted_ready()) {      /* the app has to translate this disc for this Mac first */
-        self.gameStatus.stringValue = [NSString stringWithFormat:@"Game found: %s", stw_game_root()];
-        self.gameStatus.textColor = NSColor.labelColor;
+        self.gameStatus.stringValue = [NSString stringWithFormat:@"Game found: %@", tidy_path(stw_game_root())];
+        self.gameStatus.textColor = stw_text();
         self.playBtn.enabled = NO;
         [self.prep startWithGameRoot:stw_game_root() completion:^(BOOL ok) { if (ok) [self refreshGame]; }];
         return;
     }
     BOOL ok = [self gameReady];
     if (ok && getenv("STW_LAUNCHERAUTOPLAY")) dispatch_async(dispatch_get_main_queue(), ^{ [self play:nil]; });
-    self.gameStatus.stringValue = ok ? [NSString stringWithFormat:@"Ready: %s", stw_game_root()]
+    self.gameStatus.stringValue = ok ? [NSString stringWithFormat:@"Ready: %@", tidy_path(stw_game_root())]
                                       : @"No game found. Choose your Spartan: Total Warrior (PAL) disc image (.iso), or a folder extracted from it.";
-    self.gameStatus.textColor = ok ? [NSColor colorWithCalibratedRed:0.1 green:0.5 blue:0.2 alpha:1] : [NSColor colorWithCalibratedRed:0.75 green:0.2 blue:0.1 alpha:1];
+    self.gameStatus.textColor = ok ? stw_ok() : stw_bad();
     self.playBtn.enabled = ok;
     self.chooseBtn.enabled = YES; self.chooseBtn.hidden = NO;
     self.progress.hidden = YES; self.cancelBtn.hidden = YES;
@@ -352,7 +353,7 @@ static int extract_cb(uint64_t done, uint64_t total, const char *name, void *ctx
     self.extracting = YES; self.cancelExtract = NO;
     self.chooseBtn.enabled = NO; self.chooseBtn.hidden = YES; self.playBtn.enabled = NO;
     self.progress.hidden = NO; self.progress.doubleValue = 0; self.cancelBtn.hidden = NO;
-    self.gameStatus.textColor = NSColor.labelColor;
+    self.gameStatus.textColor = stw_text();
     self.gameStatus.stringValue = @"Copying the game files from the disc image (about 2 GB, once)...";
     NSString *isoS = @(path), *destS = @(dest), *tmpS = @(tmp);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -375,32 +376,27 @@ static int extract_cb(uint64_t done, uint64_t total, const char *name, void *ctx
 
 /* ---- Quality tab (anti-aliasing, sharpening, bloom, texture hooks) ---- */
 - (void)sharpChanged:(id)sender { (void)sender; int v = (int)llround(self.sharpSlider.doubleValue); self.sharpLabel.stringValue = v ? [NSString stringWithFormat:@"%d%%", v] : @"off"; }
-- (void)note:(NSString *)t at:(NSRect)r in:(NSView *)v {                 /* small wrapping caption */
-    NSTextField *l = [self label:t at:r bold:NO in:v];
-    l.font = [NSFont systemFontOfSize:11];
-    l.lineBreakMode = NSLineBreakByWordWrapping;
-    l.maximumNumberOfLines = 3;
-    l.preferredMaxLayoutWidth = r.size.width;
-}
+- (void)note:(NSString *)t at:(NSRect)r in:(NSView *)v { stw_label(t, r, StwLabelNote, v); }                  /* small wrapping caption */
 - (void)buildQuality:(NSView *)v settings:(StwSettings)c {
-    CGFloat y = 450;
-    [self label:@"Anti-aliasing" at:NSMakeRect(16, y, 120, 20) bold:YES in:v];
-    self.aaPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(150, y - 4, 340, 26) pullsDown:NO];
+    CGFloat H = v.bounds.size.height;
+    stw_label(@"Anti-aliasing", NSMakeRect(20, H - 40, 140, 16), StwLabelSection, v);
+    self.aaPop = [[StwPopup alloc] initWithFrame:NSMakeRect(170, H - 46, 350, 28) pullsDown:NO];
     [self.aaPop addItemsWithTitles:@[@"Off", @"FXAA (post filter, cheap)", @"MSAA 2x (3D scene)", @"MSAA 4x (3D scene)"]];
     [self.aaPop selectItemAtIndex:c.aa];
     [v addSubview:self.aaPop];
-    [self note:@"FXAA smooths every edge of the final image; MSAA smooths the 3D geometry (costs GPU time)." at:NSMakeRect(150, y - 44, 350, 36) in:v];
-    [self label:@"Sharpening" at:NSMakeRect(16, y - 80, 120, 20) bold:YES in:v];
-    self.sharpSlider = [NSSlider sliderWithValue:c.sharpen minValue:0 maxValue:100 target:self action:@selector(sharpChanged:)];
-    self.sharpSlider.frame = NSMakeRect(150, y - 82, 280, 24);
+    [self note:@"FXAA smooths every edge of the final image; MSAA smooths the 3D geometry (costs GPU time)." at:NSMakeRect(170, H - 92, 350, 36) in:v];
+    stw_label(@"Sharpening", NSMakeRect(20, H - 124, 140, 16), StwLabelSection, v);
+    self.sharpSlider = [StwSlider stwValue:c.sharpen min:0 max:100 target:self action:@selector(sharpChanged:)];
+    self.sharpSlider.frame = NSMakeRect(170, H - 130, 290, 24);
     [v addSubview:self.sharpSlider];
-    self.sharpLabel = [self label:@"" at:NSMakeRect(440, y - 80, 60, 20) bold:NO in:v];
+    self.sharpLabel = stw_label(@"", NSMakeRect(470, H - 126, 56, 18), StwLabelBody, v);
     [self sharpChanged:nil];
-    [self label:@"Contrast-adaptive sharpening of the final image (off = 0)." at:NSMakeRect(150, y - 104, 350, 16) bold:NO in:v].font = [NSFont systemFontOfSize:11];
-    self.bloomChk = [NSButton checkboxWithTitle:@"Smooth bloom at high internal resolution" target:nil action:nil];
-    self.bloomChk.frame = NSMakeRect(16, y - 146, 480, 22); self.bloomChk.state = c.bloom_hq ? NSControlStateValueOn : NSControlStateValueOff;
+    [self note:@"Contrast-adaptive sharpening of the final image (off = 0)." at:NSMakeRect(170, H - 152, 350, 16) in:v];
+    stw_label(@"Bloom", NSMakeRect(20, H - 190, 140, 16), StwLabelSection, v);
+    self.bloomChk = [StwCheck stwTitle:@"Smooth bloom at high internal resolution" target:nil action:nil];
+    self.bloomChk.frame = NSMakeRect(170, H - 194, 350, 24); self.bloomChk.state = c.bloom_hq ? NSControlStateValueOn : NSControlStateValueOff;
     [v addSubview:self.bloomChk];
-    [self note:@"Anti-aliasing and bloom options apply at the next start of the game." at:NSMakeRect(16, y - 200, 484, 36) in:v];
+    [self note:@"Anti-aliasing and bloom options apply at the next start of the game." at:NSMakeRect(20, 16, 500, 16) in:v];
 }
 - (void)readQuality:(StwSettings *)c {
     c->aa = (int)self.aaPop.indexOfSelectedItem;
@@ -481,14 +477,14 @@ static NSString *describe(StwBinding b) {
 - (void)buildControls:(NSView *)v {
     self.recording = -1;
     self.rowButtons = [NSMutableArray new];
-    CGFloat rowH = 30, h = STW_NACTIONS * rowH + 8;
-    NSScrollView *sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(8, 40, v.bounds.size.width - 16, v.bounds.size.height - 48)];
-    sv.hasVerticalScroller = YES; sv.borderType = NSBezelBorder;
-    NSView *doc = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, sv.contentSize.width, h)];
+    CGFloat rowH = 32, h = STW_NACTIONS * rowH;
+    NSScrollView *sv = stw_scroll(NSMakeRect(6, 48, v.bounds.size.width - 12, v.bounds.size.height - 54));
+    StwStripes *doc = [[StwStripes alloc] initWithFrame:NSMakeRect(0, 0, sv.contentSize.width, h)];
+    doc.rowHeight = rowH;
     for (int i = 0; i < STW_NACTIONS; i++) {
-        CGFloat y = h - 4 - (i + 1) * rowH;
-        [self label:@(stw_action_name(i)) at:NSMakeRect(10, y + 6, 230, 18) bold:NO in:doc];
-        NSPopUpButton *pb = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(250, y + 2, sv.contentSize.width - 262, 26) pullsDown:YES];
+        CGFloat y = h - (i + 1) * rowH;
+        stw_label(@(stw_action_name(i)), NSMakeRect(14, y + 7, 230, 18), StwLabelBody, doc);
+        NSPopUpButton *pb = [[StwPopup alloc] initWithFrame:NSMakeRect(250, y + 2, sv.contentSize.width - 266, 28) pullsDown:YES];
         [pb addItemWithTitle:@""];
         struct { NSString *t; int op; } items[] = { { @"Press a key...", 1 }, { @"Left click", 2 }, { @"Right click", 3 }, { @"Middle click", 4 }, { @"Mouse button 4", 5 }, { @"Mouse button 5", 6 },
             { nil, 0 }, { @"Require Shift", 10 }, { @"Require Cmd", 11 }, { @"Require Ctrl", 12 }, { @"Require Option", 13 }, { nil, 0 }, { @"Clear", 20 }, { @"Default", 21 } };
@@ -504,99 +500,145 @@ static NSString *describe(StwBinding b) {
     sv.documentView = doc;
     [doc scrollPoint:NSMakePoint(0, h)];
     [v addSubview:sv];
-    NSButton *reset = [NSButton buttonWithTitle:@"Reset all to defaults" target:self action:@selector(resetAll:)];
-    reset.frame = NSMakeRect(8, 6, 170, 28);
+    StwButton *reset = [StwButton stwTitle:@"Reset to defaults" primary:NO target:self action:@selector(resetAll:)];
+    reset.frame = NSMakeRect(14, 9, 160, 30);
     [v addSubview:reset];
-    [self label:@"Mouse movement turns the camera and the wheel zooms (not rebindable). Combos: pick Require Shift/Cmd/..." at:NSMakeRect(186, 10, v.bounds.size.width - 194, 28) bold:NO in:v].font = [NSFont systemFontOfSize:10];
+    stw_label(@"Mouse movement turns the camera and the wheel zooms (not rebindable). For combos pick Require Shift / Cmd / ...", NSMakeRect(186, 6, v.bounds.size.width - 198, 34), StwLabelNote, v);
 }
 
+static NSImage *load_logo(void) {                      /* the title logo: <app>/Contents/Resources/logo.png, or assets/logo.png in a checkout */
+    NSString *res = @(stw_resources_dir());
+    for (NSString *rel in @[@"logo.png", @"assets/logo.png"]) {
+        NSString *p = [res stringByAppendingPathComponent:rel];
+        if ([NSFileManager.defaultManager fileExistsAtPath:p]) return [[NSImage alloc] initWithContentsOfFile:p];
+    }
+    return nil;
+}
 - (void)run {
     StwSettings c = stw_settings_get();
     if (getenv("STW_RES")) { int v = atoi(getenv("STW_RES")); if (v >= 0 && v <= 4) c.scale = v; }
-    self.panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 560, 620) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+    const CGFloat W = 620, H = 720, M = 40, CW = W - 2 * M, CH = 306, CARD_Y = 116;
+    self.panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, W, H)
+                                            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
                                               backing:NSBackingStoreBuffered defer:NO];
     self.panel.title = @"Spartan: Total Warrior - launcher";
-    self.panel.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
-    NSView *root = self.panel.contentView;
-    NSTabView *tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(12, 56, 536, 552)];
-    NSTabViewItem *t1 = [[NSTabViewItem alloc] initWithIdentifier:@"display"]; t1.label = @"Display and mouse";
-    NSTabViewItem *t2 = [[NSTabViewItem alloc] initWithIdentifier:@"controls"]; t2.label = @"Controls";
-    NSView *v = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 520, 510)];
-    NSView *v2 = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 520, 510)];
-    t1.view = v; t2.view = v2;
-    [tabs addTabViewItem:t1]; [tabs addTabViewItem:t2];
-    StwPadTab *padTab = [[StwPadTab alloc] initWithSize:NSMakeSize(520, 510)];     /* controller options and remapping (launcher_pad.m) */
-    NSTabViewItem *t3 = [[NSTabViewItem alloc] initWithIdentifier:@"controller"]; t3.label = @"Controller";
-    t3.view = padTab.view;
-    [tabs addTabViewItem:t3];
-    NSView *v4 = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 520, 510)];       /* Quality: anti-aliasing, sharpening, bloom, texture hooks */
-    NSTabViewItem *t4 = [[NSTabViewItem alloc] initWithIdentifier:@"quality"]; t4.label = @"Quality";
-    t4.view = v4;
-    [tabs addTabViewItem:t4];
+    self.panel.titlebarAppearsTransparent = YES; self.panel.titleVisibility = NSWindowTitleHidden;
+    self.panel.movableByWindowBackground = YES;
+    self.panel.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    [self.panel standardWindowButton:NSWindowMiniaturizeButton].hidden = YES;
+    [self.panel standardWindowButton:NSWindowZoomButton].hidden = YES;
+    [self.panel standardWindowButton:NSWindowCloseButton].hidden = YES;      /* Quit and Play are the exits; the window buttons would sit on the frame */
+    StwBackdrop *root = [[StwBackdrop alloc] initWithFrame:NSMakeRect(0, 0, W, H)];
+    self.panel.contentView = root;
+
+    /* header: the logo, between the rune bands */
+    NSImage *logo = load_logo();
+    if (logo) {
+        NSImageView *iv = [NSImageView imageViewWithImage:logo];
+        iv.frame = NSMakeRect(W / 2 - 172, H - STW_BAND_TOP - 120, 344, 115); iv.imageScaling = NSImageScaleProportionallyUpOrDown;
+        [root addSubview:iv];
+    } else {
+        NSTextField *t = stw_label(@"Spartan: Total Warrior", NSMakeRect(M, H - STW_BAND_TOP - 70, CW, 24), StwLabelTitle, root);
+        t.alignment = NSTextAlignmentCenter;
+    }
+
+    /* the game disc strip */
+    StwCard *strip = [[StwCard alloc] initWithFrame:NSMakeRect(M, H - 252, CW, 92)];
+    [root addSubview:strip];
+    stw_label(@"The game", NSMakeRect(16, 66, 200, 16), StwLabelSection, strip);
+    self.gameStatus = stw_label(@"", NSMakeRect(16, 20, 360, 42), StwLabelBody, strip);
+    self.gameStatus.font = stw_body(12.5, NO);
+    self.gameStatus.lineBreakMode = NSLineBreakByWordWrapping; self.gameStatus.maximumNumberOfLines = 2; self.gameStatus.preferredMaxLayoutWidth = 360;
+    self.chooseBtn = [StwButton stwTitle:@"Choose disc..." primary:NO target:self action:@selector(chooseGame:)];
+    self.chooseBtn.frame = NSMakeRect(CW - 16 - 150, 26, 150, 34);
+    [strip addSubview:self.chooseBtn];
+    self.progress = [[StwProgress alloc] initWithFrame:NSMakeRect(16, 7, 360, 12)]; self.progress.hidden = YES;
+    [strip addSubview:self.progress];
+    self.cancelBtn = [StwButton stwTitle:@"Cancel" primary:NO target:self action:@selector(cancelCopy:)];
+    self.cancelBtn.frame = NSMakeRect(CW - 16 - 100, 26, 100, 34); self.cancelBtn.hidden = YES;
+    [strip addSubview:self.cancelBtn];
+
+    /* tabs */
+    NSArray *titles = @[@"Display", @"Controls", @"Controller", @"Quality"];
+    StwTabBar *tabBar = [[StwTabBar alloc] initWithFrame:NSMakeRect(M, CARD_Y + CH, CW, 34) titles:titles];
+    [root addSubview:tabBar];
+    StwCard *card = [[StwCard alloc] initWithFrame:NSMakeRect(M, CARD_Y, CW, CH)];
+    [root addSubview:card];
+    NSRect inner = NSMakeRect(0, 0, CW, CH);
+    NSView *v = [[NSView alloc] initWithFrame:inner], *v2 = [[NSView alloc] initWithFrame:inner], *v4 = [[NSView alloc] initWithFrame:inner];
+    StwPadTab *padTab = [[StwPadTab alloc] initWithSize:inner.size];     /* controller options and remapping (launcher_pad.m) */
+    NSArray<NSView *> *pages = @[v, v2, padTab.view, v4];
+    for (NSView *pg in pages) { pg.frame = inner; pg.hidden = pg != v; [card addSubview:pg]; }
+    void (^showTab)(NSInteger) = ^(NSInteger i) { for (NSInteger k = 0; k < (NSInteger)pages.count; k++) pages[k].hidden = k != i; tabBar.selected = i; };
+    tabBar.onSelect = showTab;
     [self buildQuality:v4 settings:c];
-    [root addSubview:tabs];
-    CGFloat top = 372;
-    [self label:@"Game" at:NSMakeRect(16, 480, 120, 20) bold:YES in:v];
-    self.gameStatus = [self label:@"" at:NSMakeRect(150, 446, 350, 52) bold:NO in:v];
-    self.gameStatus.lineBreakMode = NSLineBreakByWordWrapping;
-    self.gameStatus.maximumNumberOfLines = 3;
-    self.gameStatus.preferredMaxLayoutWidth = 350;
-    self.chooseBtn = [NSButton buttonWithTitle:@"Choose disc image or folder..." target:self action:@selector(chooseGame:)];
-    self.chooseBtn.frame = NSMakeRect(146, 408, 230, 28);
-    [v addSubview:self.chooseBtn];
-    self.progress = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(150, 418, 280, 12)];
-    self.progress.style = NSProgressIndicatorStyleBar; self.progress.indeterminate = NO; self.progress.minValue = 0; self.progress.maxValue = 100; self.progress.hidden = YES;
-    [v addSubview:self.progress];
-    self.cancelBtn = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancelCopy:)];
-    self.cancelBtn.frame = NSMakeRect(436, 410, 70, 26); self.cancelBtn.hidden = YES;
-    [v addSubview:self.cancelBtn];
-    [self label:@"Resolution" at:NSMakeRect(16, top, 120, 20) bold:YES in:v];
-    self.res = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(150, top - 4, 340, 26) pullsDown:NO];
+    [self buildControls:v2];
+
+    /* display tab */
+    stw_label(@"Resolution", NSMakeRect(20, CH - 40, 140, 16), StwLabelSection, v);
+    self.res = [[StwPopup alloc] initWithFrame:NSMakeRect(170, CH - 46, 350, 28) pullsDown:NO];
     for (int s = 0; s <= 4; s++) [self.res addItemWithTitle:res_text(s, c.widescreen)];
     [self.res selectItemAtIndex:c.scale];
     if (getenv("STW_LAUNCHERSHOT")) fprintf(stderr, "[launcher] scale=%d selected=%d\n", c.scale, (int)self.res.indexOfSelectedItem);
     [v addSubview:self.res];
-    [self label:@"in game: F1 / F2 = lower / higher" at:NSMakeRect(150, top - 24, 340, 16) bold:NO in:v].font = [NSFont systemFontOfSize:11];
-    [self label:@"Aspect ratio" at:NSMakeRect(16, top - 50, 120, 20) bold:YES in:v];          /* widescreen: a self-contained section */
-    self.aspect = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(150, top - 54, 340, 26) pullsDown:NO];
+    [self note:@"in game: F1 / F2 = lower / higher" at:NSMakeRect(170, CH - 66, 350, 16) in:v];
+    stw_label(@"Aspect ratio", NSMakeRect(20, CH - 96, 140, 16), StwLabelSection, v);          /* widescreen: a self-contained section */
+    self.aspect = [[StwPopup alloc] initWithFrame:NSMakeRect(170, CH - 102, 350, 28) pullsDown:NO];
     [self.aspect addItemsWithTitles:@[@"4:3   original picture", @"16:9   widescreen (wider view, HUD kept proportional)"]];
     [self.aspect selectItemAtIndex:c.widescreen ? 1 : 0];
     self.aspect.target = self; self.aspect.action = @selector(aspectChanged:);          /* the resolution list shows sizes for the chosen aspect */
     [v addSubview:self.aspect];
-    [self label:@"Mouse look" at:NSMakeRect(16, top - 88, 120, 20) bold:YES in:v];
-    self.sens = [NSSlider sliderWithValue:slider_from_sens(c.sens) minValue:0 maxValue:1 target:self action:@selector(sliderChanged:)];
-    self.sens.frame = NSMakeRect(150, top - 90, 280, 24);
+    stw_label(@"Mouse look", NSMakeRect(20, CH - 152, 140, 16), StwLabelSection, v);
+    self.sens = [StwSlider stwValue:slider_from_sens(c.sens) min:0 max:1 target:self action:@selector(sliderChanged:)];
+    self.sens.frame = NSMakeRect(170, CH - 158, 290, 24);
     [v addSubview:self.sens];
-    self.sensLabel = [self label:@"" at:NSMakeRect(440, top - 88, 56, 20) bold:NO in:v];
+    self.sensLabel = stw_label(@"", NSMakeRect(470, CH - 154, 56, 18), StwLabelBody, v);
     [self sliderChanged:nil];
-    [self label:@"camera sensitivity (slow ... fast)" at:NSMakeRect(150, top - 108, 340, 16) bold:NO in:v].font = [NSFont systemFontOfSize:11];
-    self.hud = [NSButton checkboxWithTitle:@"Metal performance HUD (F3 shows / hides it in game)" target:nil action:nil];
-    self.hud.frame = NSMakeRect(16, top - 140, 480, 22); self.hud.state = c.hud ? NSControlStateValueOn : NSControlStateValueOff;
+    [self note:@"camera sensitivity (slow ... fast)" at:NSMakeRect(170, CH - 180, 350, 16) in:v];
+    stw_label(@"Options", NSMakeRect(20, CH - 218, 140, 16), StwLabelSection, v);
+    CGFloat oy = CH - 222;
+    self.hud = [StwCheck stwTitle:@"Metal performance HUD (F3 shows / hides it in game)" target:nil action:nil];
+    self.hud.frame = NSMakeRect(170, oy, 350, 24); self.hud.state = c.hud ? NSControlStateValueOn : NSControlStateValueOff;
     [v addSubview:self.hud];
-    self.full = [NSButton checkboxWithTitle:@"Full screen (F10 in game)" target:nil action:nil];
-    self.full.frame = NSMakeRect(16, top - 166, 480, 22); self.full.state = c.fullscreen ? NSControlStateValueOn : NSControlStateValueOff;
+    self.full = [StwCheck stwTitle:@"Full screen (F10 in game)" target:nil action:nil];
+    self.full.frame = NSMakeRect(170, oy - 28, 350, 24); self.full.state = c.fullscreen ? NSControlStateValueOn : NSControlStateValueOff;
     [v addSubview:self.full];
-    self.show = [NSButton checkboxWithTitle:@"Show this window at startup (hold Option to bring it back)" target:nil action:nil];
-    self.show.frame = NSMakeRect(16, top - 192, 480, 22); self.show.state = c.show_launcher ? NSControlStateValueOn : NSControlStateValueOff;
+    self.show = [StwCheck stwTitle:@"Show this window at startup" target:nil action:nil];
+    self.show.frame = NSMakeRect(170, oy - 56, 350, 24); self.show.state = c.show_launcher ? NSControlStateValueOn : NSControlStateValueOff;
     [v addSubview:self.show];
-    self.prep = [[StwPrepareView alloc] initWithParent:v frame:NSMakeRect(16, 14, 488, 150)];
-    [self buildControls:v2];
-    NSButton *quit = [NSButton buttonWithTitle:@"Quit" target:self action:@selector(quit:)];
-    quit.frame = NSMakeRect(24, 14, 90, 32);
+    [self note:@"Hold Option while the game starts to bring this window back." at:NSMakeRect(170, oy - 76, 350, 16) in:v];
+
+    /* first-run preparation covers the strip, the tabs and the card while it runs */
+    self.prep = [[StwPrepareView alloc] initWithParent:root frame:NSMakeRect(M, CARD_Y, CW, H - 160 - CARD_Y)];
+
+    /* footer */
+    StwButton *quit = [StwButton stwTitle:@"Quit" primary:NO target:self action:@selector(quit:)];
+    quit.frame = NSMakeRect(M, 63, 100, 36);
     [root addSubview:quit];
-    NSButton *play = [NSButton buttonWithTitle:@"Play" target:self action:@selector(play:)];
-    play.frame = NSMakeRect(446, 14, 90, 32);
+    StwButton *play = [StwButton stwTitle:@"Play" primary:YES target:self action:@selector(play:)];
+    play.frame = NSMakeRect(W - M - 210, 55, 210, 52);
+    play.font = stw_heading(19);
     play.keyEquivalent = @"\r";
     [root addSubview:play];
     self.playBtn = play;
+    NSString *ver = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
+    if (!ver) { NSString *vs = [NSString stringWithContentsOfFile:@"VERSION" encoding:NSUTF8StringEncoding error:nil]; ver = [vs stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; }
+    NSTextField *vl = stw_label(@"", NSMakeRect(150, 74, 210, 14), StwLabelBody, root);          /* between Quit and Play, clear of the rune bands */
+    vl.attributedStringValue = stw_caps(ver.length ? [@"RECOMP " stringByAppendingString:ver] : @"RECOMP", stw_heading(10), stw_muted(), 1.8);
+    vl.alignment = NSTextAlignmentCenter;
     [self refreshGame];
+    if (getenv("STW_LAUNCHERSHOT_PREP")) {                /* debug: show the "Preparing the game" panel with sample content in the pictures */
+        self.prep.box.hidden = NO; self.prep.bar.doubleValue = 42;
+        self.prep.stepLabel.stringValue = @"Step 4 of 8: Translating the game's code to C";
+        [self.prep.logView setString:@"(already done: Finding the functions in the game's executable)\n(already done: Naming the library functions)\nlifting 16612 functions...\n"];
+    }
     [self.panel center];
     [NSApp activateIgnoringOtherApps:YES];
     [self.panel makeKeyAndOrderFront:nil];
-    if (getenv("STW_LAUNCHERSHOT"))                       /* debug: save pictures of both tabs ("<path>.png" and "<path>_controls.png"), then press Play */
+    if (getenv("STW_LAUNCHERSHOT"))                       /* debug: save pictures of the four tabs ("<path>.png", "<path>_controls.png", "_controller", "_quality"), then press Play */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (getenv("STW_LAUNCHERPICK") ? 12 : 1) * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             for (int pass = 0; pass < 4; pass++) {
-                [tabs selectTabViewItemAtIndex:pass];
+                showTab(pass);
                 [self.panel displayIfNeeded];
                 NSView *cv = self.panel.contentView;
                 NSBitmapImageRep *rep = [cv bitmapImageRepForCachingDisplayInRect:cv.bounds];

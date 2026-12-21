@@ -152,7 +152,7 @@ static void prep_log(const char *line, void *ctx) {
     NSString *l = [NSString stringWithFormat:@"%s\n", line];
     dispatch_async(dispatch_get_main_queue(), ^{
         NSTextStorage *ts = v.logView.textStorage;
-        [ts appendAttributedString:[[NSAttributedString alloc] initWithString:l attributes:@{ NSFontAttributeName: [NSFont userFixedPitchFontOfSize:10], NSForegroundColorAttributeName: NSColor.textColor }]];
+        [ts appendAttributedString:[[NSAttributedString alloc] initWithString:l attributes:@{ NSFontAttributeName: [NSFont userFixedPitchFontOfSize:10], NSForegroundColorAttributeName: stw_muted() }]];
         if (ts.length > 60000) [ts deleteCharactersInRange:NSMakeRange(0, ts.length - 40000)];
         [v.logView scrollRangeToVisible:NSMakeRange(ts.length, 0)];
     });
@@ -167,28 +167,34 @@ static void prep_step(int i, int n, const char *title, void *ctx) {
 @implementation StwPrepareView
 - (instancetype)initWithParent:(NSView *)parent frame:(NSRect)f {
     self = [super init];
-    self.box = [[NSView alloc] initWithFrame:f];
+    StwCard *card = [[StwCard alloc] initWithFrame:f];
+    card.solid = YES;
+    self.box = card;
     self.box.hidden = YES;
-    CGFloat w = f.size.width, h = f.size.height;
-    self.title = [NSTextField labelWithString:@"Preparing the game for this Mac (about 5 minutes, only once)"];
-    self.title.font = [NSFont boldSystemFontOfSize:13];
-    self.title.frame = NSMakeRect(0, h - 20, w, 18);
-    self.stepLabel = [NSTextField labelWithString:@""];
-    self.stepLabel.frame = NSMakeRect(0, h - 40, w - 160, 16);
-    self.bar = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(0, h - 58, w - 90, 12)];
-    self.bar.style = NSProgressIndicatorStyleBar; self.bar.indeterminate = NO; self.bar.minValue = 0; self.bar.maxValue = 100;
-    self.cancelBtn = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancel:)];
-    self.cancelBtn.frame = NSMakeRect(w - 80, h - 66, 80, 26);
-    self.retryBtn = [NSButton buttonWithTitle:@"Retry" target:self action:@selector(retry:)];
-    self.retryBtn.frame = NSMakeRect(w - 80, h - 66, 80, 26); self.retryBtn.hidden = YES;
-    NSScrollView *sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, w, h - 72)];
-    sv.hasVerticalScroller = YES; sv.borderType = NSBezelBorder;
+    CGFloat w = f.size.width, h = f.size.height, pad = 20;
+    stw_label(@"Preparing the game", NSMakeRect(pad, h - 38, w - 2 * pad, 20), StwLabelTitle, self.box);
+    self.title = stw_label(@"This takes about 5 minutes, only once. Your disc image is not changed.", NSMakeRect(pad, h - 92, w - 2 * pad, 46), StwLabelBody, self.box);
+    self.title.lineBreakMode = NSLineBreakByWordWrapping; self.title.maximumNumberOfLines = 3; self.title.preferredMaxLayoutWidth = w - 2 * pad;
+    self.title.font = stw_body(12.5, NO);
+    self.stepLabel = stw_label(@"", NSMakeRect(pad, h - 116, w - 2 * pad, 16), StwLabelField, self.box);
+    self.stepLabel.textColor = stw_gold_hi();
+    self.bar = [[StwProgress alloc] initWithFrame:NSMakeRect(pad, h - 144, w - 2 * pad - 110, 14)];
+    self.bar.minValue = 0; self.bar.maxValue = 100;
+    [self.box addSubview:self.bar];
+    self.cancelBtn = [StwButton stwTitle:@"Cancel" primary:NO target:self action:@selector(cancel:)];
+    self.cancelBtn.frame = NSMakeRect(w - pad - 96, h - 152, 96, 30);
+    self.retryBtn = [StwButton stwTitle:@"Retry" primary:YES target:self action:@selector(retry:)];
+    self.retryBtn.frame = NSMakeRect(w - pad - 96, h - 152, 96, 30); self.retryBtn.hidden = YES; self.retryBtn.font = stw_heading(13);
+    NSScrollView *sv = stw_scroll(NSMakeRect(pad, pad, w - 2 * pad, h - 176));
     self.logView = [[NSTextView alloc] initWithFrame:sv.bounds];
     self.logView.editable = NO; self.logView.minSize = NSMakeSize(0, 0);
     self.logView.maxSize = NSMakeSize(1e7, 1e7); self.logView.verticallyResizable = YES; self.logView.autoresizingMask = NSViewWidthSizable;
     self.logView.textContainer.widthTracksTextView = YES;
+    self.logView.drawsBackground = YES; self.logView.backgroundColor = [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:0.45];
+    self.logView.textContainerInset = NSMakeSize(6, 6);
+    sv.drawsBackground = NO;
     sv.documentView = self.logView;
-    for (NSView *v in @[self.title, self.stepLabel, self.bar, self.cancelBtn, self.retryBtn, sv]) [self.box addSubview:v];
+    for (NSView *v in @[self.cancelBtn, self.retryBtn, sv]) [self.box addSubview:v];
     [parent addSubview:self.box];
     return self;
 }
@@ -200,8 +206,8 @@ static void prep_step(int i, int n, const char *title, void *ctx) {
     self.completion = done;
     self.busy = YES; self.cancelFlag = 0;
     self.box.hidden = NO; self.retryBtn.hidden = YES; self.cancelBtn.hidden = NO;
-    self.title.stringValue = @"Preparing the game for this Mac (about 5 minutes, only once)";
-    self.title.textColor = NSColor.labelColor;
+    self.title.stringValue = @"This takes about 5 minutes, only once. Your disc image is not changed.";
+    self.title.textColor = stw_text();
     self.bar.doubleValue = 0;
     [self.logView setString:@""];
     NSString *r = @(root);
@@ -214,7 +220,7 @@ static void prep_step(int i, int n, const char *title, void *ctx) {
             if (rc == 0) { self.box.hidden = YES; }
             else {
                 self.title.stringValue = [NSString stringWithFormat:@"Could not prepare the game: %@", e];
-                self.title.textColor = [NSColor colorWithCalibratedRed:0.75 green:0.2 blue:0.1 alpha:1];
+                self.title.textColor = stw_bad();
                 self.cancelBtn.hidden = YES; self.retryBtn.hidden = NO;
             }
             if (self.completion) self.completion(rc == 0);
