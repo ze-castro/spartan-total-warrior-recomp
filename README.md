@@ -1,27 +1,34 @@
+<h1 align="center">
+  <img src="assets/logo.png" alt="Spartan: Total Warrior Recomp: play Spartan Total Warrior natively on Mac" width="640">
+</h1>
+
 <p align="center">
-  <img src="assets/logo.png" alt="Spartan: Total Warrior Recomp" width="640">
+  <b>Play <i>Spartan: Total Warrior</i> on your Mac.</b><br>
+  The original Xbox game, running <b>natively on Apple Silicon</b>, in 16:9 and up to 4K.<br>
+  Not an emulator: the game's own code is recompiled for your Mac.
 </p>
 
 <p align="center">
-  <b>The original Xbox game, running natively on your Apple Silicon Mac.</b><br>
-  Not an emulator: the game's own code is recompiled on your machine.
+  <a href="https://github.com/ze-castro/spartan-total-warrior-recomp/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/%E2%AC%87%20Download%20for%20macOS-c9a227?style=for-the-badge&logoColor=white"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ze-castro/spartan-total-warrior-recomp/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ze-castro/spartan-total-warrior-recomp?style=for-the-badge&color=c9a227"></a>
-  <img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-1f6feb?style=for-the-badge&logo=apple&logoColor=white">
-  <img alt="Metal" src="https://img.shields.io/badge/graphics-Metal-8a8a8a?style=for-the-badge">
-  <a href="LICENSE"><img alt="License: Unlicense" src="https://img.shields.io/badge/license-Unlicense-2ea44f?style=for-the-badge"></a>
-  <a href="https://playported.com/ports/3578-spartan-total-warrior/"><img alt="Listed on PlayPorted" src="https://playported.com/badge.svg" height="28"></a>
+  <a href="https://github.com/ze-castro/spartan-total-warrior-recomp/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ze-castro/spartan-total-warrior-recomp?style=flat-square&color=c9a227"></a>
+  <a href="https://github.com/ze-castro/spartan-total-warrior-recomp/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ze-castro/spartan-total-warrior-recomp/total?style=flat-square&color=c9a227"></a>
+  <a href="https://github.com/ze-castro/spartan-total-warrior-recomp/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/ze-castro/spartan-total-warrior-recomp?style=flat-square&color=c9a227"></a>
+  <img alt="macOS 13+ on Apple Silicon" src="https://img.shields.io/badge/macOS%2013%2B-Apple%20Silicon-1f6feb?style=flat-square&logo=apple&logoColor=white">
+  <img alt="Graphics: Metal" src="https://img.shields.io/badge/graphics-Metal-8a8a8a?style=flat-square">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square"></a>
+  <a href="https://playported.com/ports/3578-spartan-total-warrior/"><img alt="Listed on PlayPorted" src="https://playported.com/badge.svg" height="20"></a>
 </p>
 
 <p align="center">
   <a href="#-install">Install</a> ·
   <a href="#-features">Features</a> ·
   <a href="#-controls">Controls</a> ·
+  <a href="#-progress">Progress</a> ·
   <a href="#-build-from-source">Build</a> ·
-  <a href="#-known-issues">Known issues</a> ·
-  <a href="#-documentation">Docs</a>
+  <a href="#-documentation">Docs and FAQ</a>
 </p>
 
 ---
@@ -33,22 +40,22 @@
 
 ## ⚔️ What is this?
 
-**Spartan: Total Warrior** (Creative Assembly, 2005) is a hack-and-slash for the original Xbox. This project is a _static recompilation_: the game's
-x86 machine code is translated to C once, compiled for Apple Silicon, and run against a small re-implementation of the console underneath
-(kernel, the NV2A GPU drawn with Metal, audio on CoreAudio, controllers and files). No console emulation sits between the game and your CPU, which
-is why it runs at a steady 60 frames per second and can render far above the Xbox's 480 lines.
+**Spartan: Total Warrior** (Creative Assembly, 2005) is a hack-and-slash for the original Xbox. It never came to the Mac. This project is a **native
+macOS port** made by _static recompilation_: the game's x86 machine code is translated to C once, compiled for Apple Silicon, and run against a small
+re-implementation of the console underneath (kernel, the NV2A GPU drawn with Metal, audio, controllers and files). No console emulation sits between
+the game and your CPU, which is why it can render far above the Xbox's 480 lines. How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## ✨ Features
 
-|                      |                                                                                                                           |
+| Feature              | What you get                                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Native speed**     | the game's code runs as native ARM64; about 55–60 fps in menus, cutscenes and the first areas on an M-series Mac          |
 | **Resolution**       | Original (480 lines), 720p, 1080p, 1440p or 2160p, with 8x anisotropic filtering; change it live with `F1` / `F2`         |
 | **Widescreen**       | a real 16:9 view built by the game itself, with the HUD kept in proportion (or the original 4:3)                          |
 | **Image quality**    | FXAA or 2x / 4x MSAA, contrast-adaptive sharpening, smoother bloom                                                        |
-| **Controls**         | keyboard and mouse with **every action rebindable**, plus full controller support (Xbox, PlayStation, Switch) with rumble |
+| **Controls**         | keyboard and mouse with **every action rebindable**, plus controller support (not yet tested on real hardware)            |
 | **Launcher**         | pick your disc, resolution, aspect ratio, mouse sensitivity, Metal performance HUD and full screen before the game starts |
-| **Complete package** | intro movies, cutscenes, audio, saving and loading all work                                                               |
+| **Playable**         | intro movies, cutscenes, audio, saving and loading, the first chapter and one arena (see Progress)                        |
 | **Downloadable app** | a normal `.app`: open it, point it at your disc, and it prepares the game for your Mac on the first run                   |
 
 <table>
@@ -75,93 +82,88 @@ is why it runs at a steady 60 frames per second and can render far above the Xbo
 
 Your disc image stays where it is. The game files and your saves live in `~/Library/Application Support/Spartan Total Warrior Recomp/`.
 
+**Supported game version.** Exactly one release works; the launcher checks the disc and tells you if it is a different one.
+
+| Game              | _Spartan: Total Warrior_, original Xbox, **PAL / Europe** release (SEGA, 2005)                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| Title ID          | `0x53450084`                                                                                          |
+| Region            | PAL / Europe (certificate region flag `0x4`)                                                          |
+| Executable        | `default.xbe`, 3,096,576 bytes, certificate version 3, built 29 August 2005, Xbox SDK build 5849      |
+| SHA-256           | `0c3b02a328a035babeb23a4df64e0cb9e26d93424fed31eb24c89deb61d7f8e0`                                    |
+
+Not sure yours matches? See [docs/FAQ.md](docs/FAQ.md#which-version-of-the-game-do-i-need).
+
 ## 🎮 Controls
 
 All keyboard and mouse controls can be changed in the launcher's **Controls** tab. Defaults:
 
-| Action   | Default         |     | Action       | Default                                          |
-| -------- | --------------- | --- | ------------ | ------------------------------------------------ |
-| Move     | `W` `A` `S` `D` |     | Attack 1     | left click                                       |
-| Walk     | hold `Shift`    |     | Attack 2     | `Shift` + left click                             |
-| Jump     | `Space`         |     | Shield       | right click                                      |
-| Interact | `E`             |     | Rage moves   | `Cmd` + left click, `Cmd` + `Shift` + left click |
-| Camera   | mouse           |     | Zoom         | scroll wheel                                     |
-| Accept   | `Enter`         |     | Pause / back | `Esc`                                            |
+| Action   | Default         | Action       | Default                                          |
+| -------- | --------------- | ------------ | ------------------------------------------------ |
+| Move     | `W` `A` `S` `D` | Attack 1     | left click                                       |
+| Walk     | hold `Shift`    | Attack 2     | `Shift` + left click                             |
+| Jump     | `Space`         | Shield       | right click                                      |
+| Interact | `E`             | Rage moves   | `Cmd` + left click, `Cmd` + `Shift` + left click |
+| Camera   | mouse           | Zoom         | scroll wheel                                     |
+| Accept   | `Enter`         | Pause / back | `Esc`                                            |
 
 **In game:** `F1` / `F2` lower / raise the resolution · `F3` Metal HUD · `F10` full screen · `Cmd+Q` quit.
 On a Mac the `F` keys act as media keys unless you hold `fn`.
 
 > [!TIP]
-> If `Enter` does not respond on a menu, in a cutscene or on the death screen, press **`Esc`**: it sends Start during a scene and goes back in
-> menus. `Shift+Enter` also sends Start.
-
-The full list, including controllers, is in [docs/CONTROLS.md](docs/CONTROLS.md).
+> If `Enter` does nothing on a menu or in a cutscene, press **`Esc`** (or `Shift+Enter`). Controllers and the full list: [docs/CONTROLS.md](docs/CONTROLS.md).
 
 ## 🛠️ Build from source
 
 ```sh
-git clone https://github.com/ze-castro/spartan-total-warrior-recomp.git
-cd spartan-total-warrior-recomp
-scripts/prepare.sh "/path/to/Spartan - Total Warrior (Europe).iso"   # once: extract, analyse and translate the game (a few minutes)
-make                                                                  # compile into build/stw (a couple of minutes)
-./build/stw                                                           # opens the launcher
+git clone https://github.com/ze-castro/spartan-total-warrior-recomp.git && cd spartan-total-warrior-recomp
+scripts/prepare.sh "/path/to/Spartan - Total Warrior (Europe).iso"   # once: extract, analyse and translate the game
+make && ./build/stw                                                   # compile, then open the launcher
 ```
 
-To build the downloadable app (`.app`, `.zip`, `.dmg`): `scripts/make_app.sh`. Details and troubleshooting: [docs/BUILDING.md](docs/BUILDING.md).
+The downloadable app is built with `scripts/make_app.sh`. Details and troubleshooting: [docs/BUILDING.md](docs/BUILDING.md).
 
-## ⚙️ How it works
+## 🧭 Progress
 
-```mermaid
-flowchart LR
-    A["Your disc image"] --> B["discover<br/>find ~16,600 functions"]
-    B --> C["lift<br/>x86 to C"]
-    C --> D["clang<br/>ARM64"]
-    E["runtime<br/>kernel · NV2A on Metal · audio · input"] --> F(("Spartan<br/>Total Warrior"))
-    D --> F
-```
+<p align="center"><img src="assets/progress.svg" alt="Verified so far: 32% (9 of 28 checks passed)" width="760"></p>
 
-1. `tools/discover.py` finds the functions in the game's executable and `tools/oovpa_match.py` names the statically linked Xbox library functions.
-2. `tools/lift.py` translates every function to C (the integer, x87, SSE and MMX instructions the game uses). Hardware-facing library functions
-   are replaced by hand-written handlers.
-3. `runtime/` supplies the machine: kernel calls and threads, an NV2A GPU model whose push-buffer commands become Metal draws (vertex programs and
-   register combiners are translated to Metal shaders), a DirectSound mixer, XInput and the file system.
+Chapter 1, one arena, the menus, saves, audio, graphics and input are verified; the rest is **untested, not known to be broken**. How the 28 checks are
+counted: [docs/STATUS.md](docs/STATUS.md). Still missing:
 
-More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+| What                   | State                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| Chapters 2 to 14       | not played yet, boss fights included                                                        |
+| Five of the six arenas | not played yet                                                                              |
+| Game controllers       | implemented, never tried on real hardware                                                   |
+| Heavy combat           | frame rate only measured in menus, cutscenes and the first area (about 55 to 60 fps there)  |
+| Known bugs             | `Enter` is sometimes ignored (use `Esc`); the glow ring in front of treasure chests is missing |
 
-## 🐞 Known issues
-
-This is a first release; see [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full list. The important ones:
-
-- `Enter` sometimes doesn't register on menus, in cutscenes or on the death screen: use `Esc` (see above).
-- The glowing ring in front of treasure chests is missing.
-- Only the early game has been played through. Act 2 and later, boss fights and the other arena modes are untested.
-- Real game controllers and heavy combat scenes (performance) have not been tested.
-- Only the PAL release is supported.
-
-Found something else? [Open an issue](https://github.com/ze-castro/spartan-total-warrior-recomp/issues) and attach the log from
-`~/Library/Application Support/Spartan Total Warrior Recomp/stw.log`.
+Only the **PAL** release is supported. Found something else? [Open an issue](https://github.com/ze-castro/spartan-total-warrior-recomp/issues) with
+`stw.log` from `~/Library/Application Support/Spartan Total Warrior Recomp/`.
 
 ## 📚 Documentation
 
-|                                      |                                                         |
+| Guide                                | What is inside                                          |
 | ------------------------------------ | ------------------------------------------------------- |
+| [FAQ](docs/FAQ.md)                   | Mac support, emulator or not, controllers, saves, macOS warnings |
 | [Building](docs/BUILDING.md)         | prepare, build, run, the app bundle                     |
 | [Controls](docs/CONTROLS.md)         | keyboard, mouse, controllers, rebinding                 |
 | [Widescreen](docs/WIDESCREEN.md)     | how 16:9 works and its limits                           |
 | [Architecture](docs/ARCHITECTURE.md) | the translator and the runtime in detail                |
 | [Debugging](docs/DEBUGGING.md)       | environment variables, frame dumps, how to test changes |
-| [Status](docs/STATUS.md)             | what works, what does not, ideas                        |
+| [Status](docs/STATUS.md)             | progress, what works, what does not, ideas              |
+| [Artwork](docs/ARTWORK.md)           | how the logo, icon and launcher look are made           |
 
 ## 🤝 Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; the main rules are _never commit anything derived from the game_, and
-_check the picture, not only the numbers_, since a performance change once left the whole screen black while the benchmarks looked fine.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: _never commit anything derived from the game_, and _check the picture, not only the numbers_.
 
 ## 📄 License
 
-The code in this repository is released into the **public domain** under the [Unlicense](LICENSE). That covers this repository's code only, never
+The code in this repository is released under the [MIT License](LICENSE). That covers this repository's code only, never
 the game. Third-party material and how it is used is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ---
+
+<p align="center"><sub><b>Spartan: Total Warrior Mac</b> · macOS port · Xbox static recompilation · Apple Silicon · Metal</sub></p>
 
 <p align="center"><sub>Made by <a href="https://github.com/ze-castro">ze-castro</a> · Fan project, not affiliated with the game's owners.</sub></p>

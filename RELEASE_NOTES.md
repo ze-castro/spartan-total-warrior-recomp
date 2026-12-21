@@ -38,7 +38,8 @@ copy of the game (a PAL / Europe disc image); nothing from the game is included 
 
 ## What is in it
 
-* The whole game runs natively: intro movies, menus, cutscenes, gameplay, arena mode, saving and loading, audio.
+* The early game runs natively: intro movies, menus, cutscenes, gameplay of the first chapter, one arena, saving and loading, audio. Later chapters have
+  not been played yet (see Known issues).
 * Resolution: Original (480 lines), 720p, 1080p, 1440p, 2160p. 4:3 or 16:9 widescreen. Anisotropic filtering, FXAA or 2x/4x MSAA, sharpening.
 * A launcher to choose the disc, resolution, aspect ratio, mouse sensitivity, Metal performance HUD and full screen, plus **fully rebindable
   keyboard and mouse controls** and a controller tab (rumble, dead zones, remapping).
