@@ -215,9 +215,11 @@ char *vsh_to_msl(const uint32_t *prog, int start, int nslots) {
         if (F(t, FLD_FINAL)) { has_final = 1; break; }
     }
     (void)has_final;
-    /* NV2A window coordinates have pixel centres on integers; Metal's are at +0.5. Without this shift quads written for the
-     * hardware ([-0.5, w-0.5) post-process passes, [0, 63) letterbox bars) lose their last row/column and sample off-phase. */
-    const float pixoff = 0.5f;
+    /* The game's programs already add D3D's half-pixel offset to the position (0.53125 = half a pixel + 1/32), so pixels are sampled where
+     * Metal samples them. Only the extra 1/32 is taken off, so that an edge meant to lie on a pixel centre does (top-left rule: [0, 63)
+     * letterbox bars cover row 0). Adding another half pixel here shifts every full-screen pass, and the bloom chain's seven passes turn
+     * that into ghost copies of swords and bodies. */
+    const float pixoff = -0.03125f;
     sadd(&s,
         "vertex VSOut vs_main(uint vid [[vertex_id]], const device float4 *verts [[buffer(0)]],\n"
         "                     constant float4 *c [[buffer(1)]], constant SurfaceInfo &surf [[buffer(2)]],\n"
