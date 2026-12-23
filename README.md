@@ -49,7 +49,7 @@ the game and your CPU, which is why it can render far above the Xbox's 480 lines
 
 | Feature              | What you get                                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Native speed**     | the game's code runs as native ARM64; 60 fps as on the console, or 120 fps at normal game speed (source builds; not in the 1.0.2 download yet) |
+| **Native speed**     | the game's code runs as native ARM64; 60 fps as on the console, or 120 fps at normal game speed |
 | **Resolution**       | Original (480 lines), 720p, 1080p, 1440p or 2160p, with 8x anisotropic filtering; change it live with `F1` / `F2`         |
 | **Widescreen**       | a real 16:9 view built by the game itself, with the HUD kept in proportion (or the original 4:3)                          |
 | **Image quality**    | FXAA or 2x / 4x MSAA, contrast-adaptive sharpening, smoother bloom                                                        |

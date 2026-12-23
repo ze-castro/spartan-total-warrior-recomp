@@ -1,14 +1,18 @@
-# Spartan: Total Warrior for macOS 1.0.2
+# Spartan: Total Warrior for macOS 1.1.0
 
-## Not yet released (in the source, not in the 1.0.2 download)
+## What's new in 1.1.0
 
-* **120 fps mode**, picked under *Frame rate* in the launcher. The game runs at normal speed; if the Mac cannot keep up it slows down.
+* **120 fps mode**, picked under *Frame rate* in the launcher. The game runs at normal speed; it needs a display of 120 Hz or faster, and if the
+  Mac cannot keep up it goes into slow motion. 60 fps is still the default.
 * **Fixed: doubled swords and a shifted glow around characters.**
 * **Fixed: black screen for good when the title screen's attract movie ended.**
 * **Fixed:** a rare hang in the graphics processing, and a frame timer that drifted below 60 fps.
-* **Controllers:** the default layout follows the game manual (L1 bow, R1 rage), *Menu* presses *Play* in the launcher, and the display stays awake.
+* **Controllers:** tried on real hardware (one Bluetooth pad). The default layout now follows the game manual (L1 bow, R1 rage), *Menu* presses
+  *Play* in the launcher, and the display stays awake.
 
-## What's new in 1.0.2
+**Updating from 1.0.x:** replace the app. The first start prepares the game again (about 5 minutes); your saves and settings are kept.
+
+## What was new in 1.0.2
 
 **Fixed: a direction key could stay stuck after using Cmd.** macOS does not send key-up events for other keys while Cmd is held. If you held a
 direction (for example `W`), pressed Cmd + click for a rage move, and let go of the direction while Cmd was still down, the game never saw the key
@@ -36,7 +40,7 @@ copy of the game (a PAL / Europe disc image); nothing from the game is included 
 
 ## Install
 
-1. Download `Spartan-Total-Warrior-1.0.2-macos-arm64.dmg` (or `.zip`) and drag the app to Applications.
+1. Download `Spartan-Total-Warrior-1.1.0-macos-arm64.dmg` (or `.zip`) and drag the app to Applications.
 2. The app is not signed by an Apple developer account. The first time, right-click the app and choose **Open**, then **Open** again (or run
    `xattr -dr com.apple.quarantine "/Applications/Spartan Total Warrior.app"`).
 3. You need the Xcode command line tools (`xcode-select --install`) and Python 3 (it comes with them).
@@ -49,7 +53,7 @@ copy of the game (a PAL / Europe disc image); nothing from the game is included 
 * The early game runs natively: intro movies, menus, cutscenes, gameplay of the first chapter, one arena, saving and loading, audio. Later chapters have
   not been played yet (see Known issues).
 * Resolution: Original (480 lines), 720p, 1080p, 1440p, 2160p. 4:3 or 16:9 widescreen. Anisotropic filtering, FXAA or 2x/4x MSAA, sharpening.
-* A launcher to choose the disc, resolution, aspect ratio, mouse sensitivity, Metal performance HUD and full screen, plus **fully rebindable
+* A launcher to choose the disc, resolution, aspect ratio, frame rate, mouse sensitivity, Metal performance HUD and full screen, plus **fully rebindable
   keyboard and mouse controls** and a controller tab (rumble, dead zones, remapping).
 * Keys in game: `F1` / `F2` lower / raise the resolution, `F3` Metal HUD, `F10` full screen, `Cmd+Q` quit.
 
@@ -61,21 +65,21 @@ copy of the game (a PAL / Europe disc image); nothing from the game is included 
 * The mouse-look camera does not feel right for everyone yet; the sensitivity slider in the launcher changes it. Keyboard and mouse have had much
   less testing in a real window than scripted input.
 * On a Mac the `F` keys act as media keys unless you hold `fn` (or turn on *Use F1, F2, etc. keys as standard function keys* in System Settings).
-* Game controllers (Xbox, PlayStation, Switch) are implemented but have **not been tested on real hardware**. Rumble feel and hot-plug are unverified.
+* Game controllers have only been tried with one Bluetooth pad. Rumble, the power attack on the right trigger and other pad models are unverified.
 
 **Graphics**
 * **The glowing ring that should appear in front of treasure chests is missing.** The game never asks for it, so the cause is in its own
   effect code; it has not been found.
 * Widescreen: the 3D view is truly wider, but menu backgrounds and title art are 4:3 pictures stretched across the screen, and a 2D element drawn
   with perspective (if the game has any) would look about a third too wide. Fights and later acts have not been played in widescreen.
-* MSAA 4x costs a lot of GPU time, especially at 1440p and 2160p (not tested at 2160p).
+* MSAA 4x costs a lot of GPU time: at 2160p widescreen on a MacBook Air M4, heavy cutscenes drop to about 17 fps.
 * A few rarely used pixel-shader texture modes (cube maps, dot-product modes) are not implemented; they do not appear in the parts played.
 
 **Stability and coverage**
 * Only the early game has been played through: the opening, the first levels and the arena. **Act 2 and later, boss fights and the rest of the
   arena modes are untested; expect crashes or glitches there.** An out-of-memory crash going into Act 2 was fixed (the game now frees memory), but
   the Act 1 to Act 2 transition itself has not been verified.
-* Performance is steady at about 55-60 fps in menus, cutscenes and the first areas. **Heavy combat scenes have not been measured.**
+* Performance holds 60 fps (or 120 in 120 fps mode) in menus, cutscenes and the first areas. **Heavy combat scenes have not been measured.**
 * Rare freezes: an intermittent hang (the game waiting forever on the GPU) was found and mitigated, but may still occur very occasionally. If the
   picture stops, quit with `Cmd+Q` and start again; saves are not affected.
 * Movie audio and video sync is untested. Audio is mixed in software: 3D sounds use simple distance and panning, with no Doppler.

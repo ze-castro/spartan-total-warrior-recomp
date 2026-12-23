@@ -38,7 +38,7 @@ with `F1` / `F2`. 2160p with 4x MSAA has not been tested. See [WIDESCREEN.md](WI
 
 **Can it run faster than 60 fps?**
 Yes, at 120: choose it under *Frame rate* in the launcher. The game still runs at normal speed. You need a display of 120 Hz or more, and if your Mac
-cannot keep up the game goes into slow motion instead of skipping frames. It is in the source but not yet in the 1.0.2 download.
+cannot keep up the game goes into slow motion instead of skipping frames.
 
 **Can I use a controller?**
 Yes: Xbox, PlayStation and Switch Pro pads, with rumble and rebinding in the launcher. It has only been tried with one Bluetooth pad so far, so reports
