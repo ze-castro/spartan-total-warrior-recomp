@@ -26,11 +26,11 @@ Everything is controlled by environment variables; run from the project folder.
 | `STW_PRESENTDUMP_PATH` | where the windowed `STW_PRESENTDUMP` goes (default `/tmp/stw_present.ppm`) |
 | `STW_DUMPTEX=<hex format>` | dump decoded textures of that format |
 | `tools/montage.py out.png a.ppm b.ppm ...`, `tools/ppm2png.py` | view dumps |
-| `STW_FPS=1` | per-second frames, draws, CPU, GPU waits (`STW_HEAPLOG=1` adds guest heap use, `STW_POLLSTAT=1` pad polls) |
+| `STW_FPS=1` | per-second frames, draws, CPU, GPU waits (`STW_HEAPLOG=1` adds guest heap use, `STW_POLLSTAT=1` pad polls). `frames` counts flips, so it reads 0 while a movie plays (movies use the video overlay): check dumped frames before calling it a hang |
 
 ## Renderer
 
-`STW_RES=0..4` (0 original, 1 720p, 2 1080p, 3 1440p, 4 2160p; the old `STW_SCALE=1..4` still works as whole multiples of 480 lines), `STW_ANISO=1..16`, `STW_AA=0..3` (off / FXAA / MSAA 2x / 4x), `STW_MSAA=2|4`, `STW_SHARPEN=0..100`, `STW_BLOOMHQ=0|1`,
+`STW_FRAMERATE=60|120` (vblank rate, with the game's time step to match; any value above 60 means 120), `STW_VBHZ` (faster vblank only, so the game runs faster: benchmarking), `STW_RES=0..4` (0 original, 1 720p, 2 1080p, 3 1440p, 4 2160p; the old `STW_SCALE=1..4` still works as whole multiples of 480 lines), `STW_ANISO=1..16`, `STW_AA=0..3` (off / FXAA / MSAA 2x / 4x), `STW_MSAA=2|4`, `STW_SHARPEN=0..100`, `STW_BLOOMHQ=0|1`,
 `STW_MSDEBUG=1` (log multisampled targets), `STW_NODEPTH`, `STW_NOBLOOM`, `STW_NOCLAMP`, `STW_DRAWTRACE=1..4`, `STW_MODES`, `STW_METHODS`,
 `STW_STENCILSTAT`, `STW_SHADERLOG=<stage program hex>`, `STW_DUMPSHADER`, `STW_TEXTRACE`, `STW_ATTRS`, `STW_GPUTRACE=1|2`.
 

@@ -21,3 +21,6 @@ __pycache__/
 tools/oovpa/
 # Debug dumps
 *.ppm
+
+# F8 debug captures (contain game data)
+captures/

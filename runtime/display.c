@@ -1,4 +1,7 @@
 /* Scanout state shared by the AV kernel calls and the CRTC model. */
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +62,48 @@ void gpu_sync(void);
 void gpu_wait_idle(void);
 void *gpu_scanout_texture(uint32_t addr, uint32_t w, uint32_t h, uint32_t *tw, uint32_t *th);
 void *gpu_read_hi(uint32_t addr, uint32_t *tw, uint32_t *th);
+volatile unsigned stw_vblank_tick;                           /* vblanks so far (STW_SCRIPT_VT=1 clocks the input script by it) */
+/* Debugging aid: STW_CAPTURE=<dir>, then F8 in game, records what the game draws for a few frames (<dir>/capN.log), the picture shown
+ * (capN.ppm) and guest memory 0x10000..0x4000000 (capN.ram). */
+volatile int stw_capture_request, stw_capturing;
+extern volatile unsigned stw_vblank_tick;
+static void capture_step(const uint8_t *shown, uint32_t pitch, uint32_t w, uint32_t h) {
+    static int n, left, saved = -1;
+    const char *dir = getenv("STW_CAPTURE");
+    char name[1024];
+    if (!dir) return;
+    const char *at = getenv("STW_CAPTURE_AT");            /* headless: capture at that second of game time */
+    if (at && stw_vblank_tick == (unsigned)(atof(at) * 60)) stw_capture_request = 1;
+    if (!stw_capturing && stw_capture_request) {
+        stw_capture_request = 0;
+        mkdir(dir, 0755);
+        snprintf(name, sizeof name, "%s/cap%d.log", dir, ++n);
+        int fd = open(name, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd < 0) return;
+        saved = dup(2); dup2(fd, 2); close(fd);
+        left = 3; stw_capturing = 1;
+        return;
+    }
+    if (!stw_capturing || --left > 0) return;
+    stw_capturing = 0;
+    dup2(saved, 2); close(saved);
+    gpu_sync();
+    snprintf(name, sizeof name, "%s/cap%d.ppm", dir, n);
+    FILE *f = fopen(name, "wb");
+    if (f) {
+        fprintf(f, "P6\n%u %u\n255\n", w, h);
+        for (uint32_t y = 0; y < h; y++)
+            for (uint32_t x = 0; x < w; x++) {
+                uint32_t px = *(const uint32_t *)(shown + y * pitch + x * 4);
+                fputc((px >> 16) & 255, f); fputc((px >> 8) & 255, f); fputc(px & 255, f);
+            }
+        fclose(f);
+    }
+    snprintf(name, sizeof name, "%s/cap%d.ram", dir, n);
+    f = fopen(name, "wb");
+    if (f) { fwrite(G + 0x10000, 1, 0x4000000 - 0x10000, f); fclose(f); }
+    fprintf(stderr, "[capture] %d saved to %s\n", n, dir);
+}
 void display_vblank(void) {
     gpu_wait_idle();                                         /* the scanout must see finished rendering */
     static int headless = -1;
@@ -96,7 +141,8 @@ void display_vblank(void) {
             free(hp);
         }
     }
-    ++tick;
+    ++tick; stw_vblank_tick = (unsigned)tick;
+    capture_step(shown, pitch, w, h);
     if (getenv("STW_SCALESCRIPT") && tick % 60 == 0) {        /* debugging aid: "40:0;70:3" switches the resolution preset (0 original .. 4 2160p) at those seconds (what F2 does) */
         for (const char *q = getenv("STW_SCALESCRIPT"); *q;) {
             int at = (int)strtol(q, (char **)&q, 10), sc = 1;

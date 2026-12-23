@@ -42,4 +42,7 @@ int kobj_queue_apc(uint32_t thread, uint32_t routine, uint32_t ctx, uint32_t a1,
 void kobj_signal_handle(uint32_t handle);
 uint32_t handle_new(int type, uint32_t obj);
 uint32_t handle_obj(uint32_t h);                      /* guest address of the dispatcher object, 0 if invalid */
+/* Frame rate (main.c): the vblank rate the machine runs at, and the game's time step that matches it. */
+int stw_frame_rate(void);
+void stw_frame_rate_apply(void);                  /* guest lock held */
 #endif

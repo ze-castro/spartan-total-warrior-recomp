@@ -55,6 +55,8 @@ static void scripted_input(PadState *p) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     double now = (t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9;
+    extern volatile unsigned stw_vblank_tick;
+    if (getenv("STW_SCRIPT_VT")) now = stw_vblank_tick / (double)stw_frame_rate();       /* deterministic: seconds of game time, not wall time */
     int m_l = 0, m_r = 0, m_shift = 0;
     double m_dx = 0, m_dy = 0;                              /* mouse emulation: dx pixels per poll, dy = zoom stick amount */
     for (const char *q = script; *q;) {

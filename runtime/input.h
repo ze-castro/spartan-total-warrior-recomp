@@ -27,6 +27,7 @@ void input_scroll(double d);                     /* scroll wheel units (one notc
 typedef struct {
     double sens; int scale; int hud; int fullscreen; int show_launcher;
     int widescreen;                                /* 0 = 4:3 (the console's picture), 1 = 16:9 anamorphic */
+    int fps;                                       /* frame rate: 60 (the console's) or 120 */
     char game_root[1024];                          /* folder with the extracted disc ("" = <data dir>/game) */
     char iso[1024];                                /* the disc image it was extracted from (informational) */
     /* quality extras (launcher "Quality" tab) */

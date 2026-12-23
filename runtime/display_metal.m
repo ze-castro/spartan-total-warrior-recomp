@@ -189,6 +189,7 @@ static void act_full(void) {
         if (e.keyCode == 120) { act_scale(1); return; }                                  /* F2: next resolution */
         if (e.keyCode == 99) { act_hud(); return; }                                      /* F3: Metal HUD */
         if (e.keyCode == 109) { act_full(); return; }                                    /* F10: full screen */
+        if (e.keyCode == 100 && getenv("STW_CAPTURE")) { extern volatile int stw_capture_request; stw_capture_request = 1; return; }   /* F8 */
     } else return;
     input_key(e.keyCode, 1);
 }
@@ -223,7 +224,7 @@ static void act_full(void) {
  * unticked (hold Option while the game starts to bring it back) or STW_NOLAUNCHER is set. STW_RES (if set) preselects the resolution. */
 @interface StwLauncher : NSObject
 @property (strong) NSPanel *panel;
-@property (strong) NSPopUpButton *res, *aspect;
+@property (strong) NSPopUpButton *res, *aspect, *rate;
 @property (strong) NSSlider *sens;
 @property (strong) NSTextField *sensLabel;
 @property (strong) NSButton *hud, *full, *show;
@@ -517,7 +518,7 @@ static NSImage *load_logo(void) {                      /* the title logo: <app>/
 - (void)run {
     StwSettings c = stw_settings_get();
     if (getenv("STW_RES")) { int v = atoi(getenv("STW_RES")); if (v >= 0 && v <= 4) c.scale = v; }
-    const CGFloat W = 620, H = 720, M = 40, CW = W - 2 * M, CH = 306, CARD_Y = 116;
+    const CGFloat W = 620, H = 768, M = 40, CW = W - 2 * M, CH = 354, CARD_Y = 116;
     self.panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, W, H)
                                             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
                                               backing:NSBackingStoreBuffered defer:NO];
@@ -588,15 +589,21 @@ static NSImage *load_logo(void) {                      /* the title logo: <app>/
     [self.aspect selectItemAtIndex:c.widescreen ? 1 : 0];
     self.aspect.target = self; self.aspect.action = @selector(aspectChanged:);          /* the resolution list shows sizes for the chosen aspect */
     [v addSubview:self.aspect];
-    stw_label(@"Mouse look", NSMakeRect(20, CH - 152, 140, 16), StwLabelSection, v);
+    stw_label(@"Frame rate", NSMakeRect(20, CH - 138, 140, 16), StwLabelSection, v);
+    self.rate = [[StwPopup alloc] initWithFrame:NSMakeRect(170, CH - 144, 350, 28) pullsDown:NO];
+    [self.rate addItemsWithTitles:@[@"60 fps   original", @"120 fps"]];
+    [self.rate selectItemAtIndex:c.fps > 60 ? 1 : 0];
+    [v addSubview:self.rate];
+    [self note:@"120 needs a 120 Hz display or faster; the game slows if it drops" at:NSMakeRect(170, CH - 164, 350, 16) in:v];
+    stw_label(@"Mouse look", NSMakeRect(20, CH - 200, 140, 16), StwLabelSection, v);
     self.sens = [StwSlider stwValue:slider_from_sens(c.sens) min:0 max:1 target:self action:@selector(sliderChanged:)];
-    self.sens.frame = NSMakeRect(170, CH - 158, 290, 24);
+    self.sens.frame = NSMakeRect(170, CH - 206, 290, 24);
     [v addSubview:self.sens];
-    self.sensLabel = stw_label(@"", NSMakeRect(470, CH - 154, 56, 18), StwLabelBody, v);
+    self.sensLabel = stw_label(@"", NSMakeRect(470, CH - 202, 56, 18), StwLabelBody, v);
     [self sliderChanged:nil];
-    [self note:@"camera sensitivity (slow ... fast)" at:NSMakeRect(170, CH - 180, 350, 16) in:v];
-    stw_label(@"Options", NSMakeRect(20, CH - 218, 140, 16), StwLabelSection, v);
-    CGFloat oy = CH - 222;
+    [self note:@"camera sensitivity (slow ... fast)" at:NSMakeRect(170, CH - 228, 350, 16) in:v];
+    stw_label(@"Options", NSMakeRect(20, CH - 266, 140, 16), StwLabelSection, v);
+    CGFloat oy = CH - 270;
     self.hud = [StwCheck stwTitle:@"Metal performance HUD (F3 shows / hides it in game)" target:nil action:nil];
     self.hud.frame = NSMakeRect(170, oy, 350, 24); self.hud.state = c.hud ? NSControlStateValueOn : NSControlStateValueOff;
     [v addSubview:self.hud];
@@ -651,7 +658,17 @@ static NSImage *load_logo(void) {                      /* the title logo: <app>/
         });
     if (getenv("STW_LAUNCHERPICK"))                        /* debug: feed a path to the same code the file picker uses */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{ [self handlePath:getenv("STW_LAUNCHERPICK")]; });
+    __block int menu_was = 1;                             /* Menu / Start on a controller presses Play; it must be released first */
+    NSTimer *padPlay = [NSTimer timerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t) {
+        (void)t;
+        PadRaw raw;
+        int down = stw_pad_read(0, &raw) && raw.src[PS_MENU] > 0.5f;
+        if (down && !menu_was && !padTab.capturing && self.playBtn.enabled) [self play:nil];
+        menu_was = down;
+    }];
+    [NSRunLoop.currentRunLoop addTimer:padPlay forMode:NSRunLoopCommonModes];
     [NSApp runModalForWindow:self.panel];                 /* returns when Play stops the modal session (closing the panel also starts the game) */
+    [padPlay invalidate];
     [self stopRecording];
     [padTab stop];
     if (getenv("STW_LAUNCHERSHOT")) fprintf(stderr, "[launcher] at close selected=%d\n", (int)self.res.indexOfSelectedItem);
@@ -659,6 +676,7 @@ static NSImage *load_logo(void) {                      /* the title logo: <app>/
     c = stw_settings_get();                               /* bindings were saved as they were edited */
     c.scale = (int)self.res.indexOfSelectedItem;
     c.widescreen = (int)self.aspect.indexOfSelectedItem == 1;
+    c.fps = self.rate.indexOfSelectedItem == 1 ? 120 : 60;
     c.sens = sens_from_slider(self.sens.doubleValue);
     c.hud = self.hud.state == NSControlStateValueOn;
     c.fullscreen = self.full.state == NSControlStateValueOn;
@@ -682,6 +700,8 @@ static int launcher_wanted(void) {
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     (void)n;
     stw_pad_start();                                 /* pick up controllers (and their hot-plug notifications) from the start */
+    static id<NSObject> awake;                       /* a controller does not count as user activity: stop the display sleeping mid-game */
+    awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled reason:@"Playing"];
     if (launcher_wanted()) { StwLauncher *l = [StwLauncher new]; [l run]; }
     StwSettings cfg = stw_settings_get();
     if (!getenv("MTL_HUD_ENABLED")) {                    /* the Metal HUD is only loaded when the variable is set at launch: start over with it (hidden again below when it is off), without the launcher */

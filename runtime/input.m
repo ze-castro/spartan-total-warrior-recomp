@@ -90,7 +90,7 @@ const char *stw_key_name(int code) {
 /* ---- settings: stw_settings.txt (working directory) ---- */
 #define SENS_MIN 0.01
 #define SENS_MAX 2.0
-static StwSettings cfg = { 0.13333, 2, 0, 0, 1, 0, "", "" };           /* sens 0.13333 = 1/30 of full stick per mouse pixel: the original mouse look */
+static StwSettings cfg = { 0.13333, 2, 0, 0, 1, 0, 60, "", "" };           /* sens 0.13333 = 1/30 of full stick per mouse pixel: the original mouse look */
 static int cfg_loaded;
 static void cfg_load(void) {
     if (cfg_loaded) return;
@@ -108,9 +108,11 @@ static void cfg_load(void) {
             line[strcspn(line, "\r\n")] = 0;
             if (!strncmp(line, "game_root=", 10)) snprintf(cfg.game_root, sizeof cfg.game_root, "%s", line + 10);
             else if (!strncmp(line, "iso=", 4)) snprintf(cfg.iso, sizeof cfg.iso, "%s", line + 4);
-            else if (!strncmp(line, "pad_map=", 8)) {                       /* controller mapping: 16 comma separated source numbers */
-                int m[PO_COUNT]; int got = sscanf(line + 8, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &m[6], &m[7],
+            else if (!strncmp(line, "pad_map=", 8) || !strncmp(line, "pad_map2=", 9)) {   /* controller mapping: 16 comma separated source numbers */
+                int m[PO_COUNT]; int got = sscanf(strchr(line, '=') + 1, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &m[6], &m[7],
                                                   &m[8], &m[9], &m[10], &m[11], &m[12], &m[13], &m[14], &m[15]);
+                static const int old_def[PO_COUNT] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16 };
+                if (line[7] == '=' && got == PO_COUNT && !memcmp(m, old_def, sizeof m)) got = 0;   /* an untouched old default: take the new one */
                 if (got == PO_COUNT) for (int i = 0; i < PO_COUNT; i++) cfg.pad.map[i] = m[i] >= -1 && m[i] < PS_COUNT ? m[i] : cfg.pad.map[i];
             }
             else if (sscanf(line, "pad_dz_left=%lf", &v) == 1) cfg.pad.dz_left = (float)fmin(fmax(v, 0), 0.5);
@@ -133,6 +135,7 @@ static void cfg_load(void) {
             else if (sscanf(line, "fullscreen=%lf", &v) == 1) cfg.fullscreen = v != 0;
             else if (sscanf(line, "launcher=%lf", &v) == 1) cfg.show_launcher = v != 0;
             else if (sscanf(line, "widescreen=%lf", &v) == 1) cfg.widescreen = v != 0;
+            else if (sscanf(line, "fps=%lf", &v) == 1) cfg.fps = v > 60 ? 120 : 60;
             else if (sscanf(line, "bind%d=%d,%d,%d", &n, &k, &c, &m) == 4 && n >= 0 && n < STW_NACTIONS && k >= 0 && k <= 2 && c >= 0 && c < 128) binds[n] = (StwBinding){ k, c, m & 15 };
         }
         fclose(f);
@@ -146,11 +149,11 @@ static void cfg_save(void) {
     stw_path(sp, sizeof sp, "stw_settings.txt");
     FILE *f = fopen(sp, "w");
     if (!f) return;
-    fprintf(f, "version=4\nsensitivity=%.5f\nres=%d\nhud=%d\nfullscreen=%d\nlauncher=%d\nwidescreen=%d\n", cfg.sens, cfg.scale, cfg.hud, cfg.fullscreen, cfg.show_launcher, cfg.widescreen);
+    fprintf(f, "version=4\nsensitivity=%.5f\nres=%d\nhud=%d\nfullscreen=%d\nlauncher=%d\nwidescreen=%d\nfps=%d\n", cfg.sens, cfg.scale, cfg.hud, cfg.fullscreen, cfg.show_launcher, cfg.widescreen, cfg.fps);
     for (int i = 0; i < STW_NACTIONS; i++) fprintf(f, "bind%d=%d,%d,%d\n", i, binds[i].kind, binds[i].code, binds[i].mods);
     fprintf(f, "aa=%d\nsharpen=%d\nbloomhq=%d\n", cfg.aa, cfg.sharpen, cfg.bloom_hq);
     fprintf(f, "game_root=%s\niso=%s\n", cfg.game_root, cfg.iso);
-    fprintf(f, "pad_map=");
+    fprintf(f, "pad_map2=");
     for (int i = 0; i < PO_COUNT; i++) fprintf(f, "%d%s", cfg.pad.map[i], i + 1 < PO_COUNT ? "," : "\n");
     fprintf(f, "pad_dz_left=%.3f\npad_dz_right=%.3f\npad_sens_right=%.3f\npad_trig=%.3f\npad_inv_ly=%d\npad_inv_ry=%d\npad_swap=%d\npad_rumble=%d\npad_rumble_strength=%.3f\n",
             cfg.pad.dz_left, cfg.pad.dz_right, cfg.pad.sens_right, cfg.pad.trig_thresh, cfg.pad.invert_ly, cfg.pad.invert_ry, cfg.pad.swap_face, cfg.pad.rumble, cfg.pad.rumble_strength);
@@ -315,7 +318,12 @@ void input_poll(PadState *p) {
     if (on[ACT_RAGE2]) { p->buttons |= 0x40; p->analog[1] = 255; }
     static double scroll_gain = -1;
     if (scroll_gain < 0) scroll_gain = getenv("STW_SCROLL_SENS") ? atof(getenv("STW_SCROLL_SENS")) : 1.0;
-    zoom_level = zoom_level * 0.8 + scroll * 0.5 * scroll_gain;
+    /* The game polls once a frame. Mouse motion and the zoom's decay are per unit of time, so they are converted to the console's 60 Hz polls:
+     * without this a higher frame rate would make the camera turn (and the wheel zoom) less for the same movement. */
+    int stw_frame_rate(void);
+    double polls = stw_frame_rate() / 60.0;
+    dx *= polls;
+    zoom_level = zoom_level * pow(0.8, 1.0 / polls) + scroll * 0.5 * scroll_gain;
     if (fabs(zoom_level) < 0.02) zoom_level = 0;
     if (mouselook && scene) apply_look(p, dx, zoom_level);   /* no camera or zoom in menus */
 

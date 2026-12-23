@@ -20,6 +20,37 @@
 #include "gametables.h"
 #include "display.h"
 
+/* ---- frame rate ----
+ * The console runs this game at 60 Hz (50 on a PAL TV), one game step per vblank. Its setup (function 0xdc860) derives the whole time step from the
+ * refresh rate, so a faster vblank with the same values written for that rate plays at normal speed with more frames. Without this, a faster vblank
+ * would simply run the game faster. The addresses belong to the one supported default.xbe (the launcher checks its hash). */
+#define GV_HZ_F     0x2d2428u                      /* float: refresh rate */
+#define GV_HZ_B     0x2d242cu                      /* byte: the same as an integer (seconds -> frames) */
+#define GV_DT       0x31a744u                      /* float: 1/hz, the step each frame takes */
+#define GV_DT2      0x31a748u                      /* dt^2, 15 dt, 20 dt */
+#define GV_DT15     0x31a74cu
+#define GV_DT20     0x31a750u
+#define GV_DT7      0x31a754u                      /* 7 dt */
+int stw_frame_rate(void) {
+    static int hz;
+    if (!hz) {
+        int v = getenv("STW_FRAMERATE") ? atoi(getenv("STW_FRAMERATE")) : stw_settings_get().fps;
+        hz = v > 60 ? 120 : 60;                    /* only these two are offered */
+    }
+    return hz;
+}
+void stw_frame_rate_apply(void) {
+    int hz = stw_frame_rate();
+    if (hz == 60) return;                          /* the game's own values: leave them alone */
+    float cur, f = (float)hz, dt = 1.0f / f;
+    memcpy(&cur, G + GV_HZ_F, 4);
+    if (cur != 60.0f && cur != 50.0f) return;      /* not set up yet, or already ours */
+    float dt2 = dt * dt, dt15 = dt * 15.0f, dt20 = dt * 20.0f, dt7 = dt * 7.0f;
+    memcpy(G + GV_HZ_F, &f, 4); ST8(GV_HZ_B, hz);
+    memcpy(G + GV_DT, &dt, 4); memcpy(G + GV_DT2, &dt2, 4); memcpy(G + GV_DT15, &dt15, 4); memcpy(G + GV_DT20, &dt20, 4); memcpy(G + GV_DT7, &dt7, 4);
+    fprintf(stderr, "stw: frame rate %d\n", hz);
+}
+
 uint8_t *G;
 
 #define XBE_ENTRY_KEY 0xA8FC57ABu

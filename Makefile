@@ -10,7 +10,7 @@ BUILD   = build
 RT_SRCS = runtime/main.c runtime/kernel.c runtime/kobj.c runtime/kfile.c runtime/lib.c runtime/nv2a.c runtime/xapi.c runtime/audio.c runtime/display.c runtime/display_metal.m runtime/input.m runtime/gpu_metal.m runtime/vsh.c runtime/psh.c runtime/xiso.c runtime/paths.c runtime/pad.m runtime/launcher_pad.m runtime/launcher_ui.m runtime/gamelib.c runtime/prepare.m
 RT_HDRS = runtime/kernel.h runtime/rt.h runtime/lib.h runtime/gametables.h runtime/pad.h runtime/input.h runtime/paths.h
 RT_LIBS = -lpthread -framework Cocoa -framework Metal -framework QuartzCore -framework GameController -framework AudioToolbox -framework AudioUnit -framework CoreAudio -framework CoreHaptics -framework CoreGraphics
-RTFLAGS = $(CFLAGS) -DSTW_RUNTIME -O1 -g
+RTFLAGS = $(CFLAGS) -DSTW_RUNTIME -O2 -fno-strict-aliasing -g
 
 all: $(BUILD)/stw
 

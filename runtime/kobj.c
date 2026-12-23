@@ -513,28 +513,31 @@ void kobj_poke_interrupt(void) {
 
 static void *interrupt_thread(void *arg) {
     (void)arg;
-    struct timespec last;
-    clock_gettime(CLOCK_MONOTONIC, &last);
+    /* STW_VBHZ=240: benchmark aid, vblank faster than the game's time step (the game then runs faster) */
+    const uint64_t period = 1000000000ull / (uint64_t)(getenv("STW_VBHZ") ? atoi(getenv("STW_VBHZ")) : stw_frame_rate());
+    uint64_t next = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + period;
     for (;;) {
-        {   struct timespec to;                                  /* sleep until poked, at most 1 ms (vblank timekeeping) */
-            clock_gettime(CLOCK_REALTIME, &to);
-            to.tv_nsec += 1000000; if (to.tv_nsec >= 1000000000) { to.tv_sec++; to.tv_nsec -= 1000000000; }
+        {   uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);   /* sleep until poked or the next vblank, at most 1 ms */
+            uint64_t ns = next > now ? next - now : 0;
+            if (ns > 1000000) ns = 1000000;
+            struct timespec to = { 0, (long)ns };
             pthread_mutex_lock(&int_mu);
-            if (!int_poked) pthread_cond_timedwait(&int_cv, &int_mu, &to);
+            if (!int_poked && ns) pthread_cond_timedwait_relative_np(&int_cv, &int_mu, &to);
             int_poked = 0;
             pthread_mutex_unlock(&int_mu);
         }
-        struct timespec now;
-        clock_gettime(CLOCK_MONOTONIC, &now);
-        long us = (now.tv_sec - last.tv_sec) * 1000000L + (now.tv_nsec - last.tv_nsec) / 1000;
-        static long vb_us; if (!vb_us) vb_us = getenv("STW_VBHZ") ? 1000000L / atoi(getenv("STW_VBHZ")) : 16667;   /* STW_VBHZ=240: benchmark aid, vblank faster than 60 Hz */
-        int vblank = us >= vb_us;
-        if (vblank) last = now;
+        uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        int vblank = now >= next;
+        if (vblank) {                               /* the schedule is absolute, so late wake-ups do not add up; after a long stall start over */
+            next += period;
+            if (now >= next) next = now + period;
+        }
         /* Cheap unlocked peek: only take the guest lock when something can actually fire. */
         int pending = LD32(NV2A_BASE + 0x100) != 0 && (LD32(NV2A_BASE + 0x140) & 1);
         if (!vblank && !pending) continue;
         gpu_sync_fences();                                         /* the ISR/DPCs must see every fence the GPU has been given */
         gil_acquire_priority();
+        if (vblank) stw_frame_rate_apply();
         if (vblank && (LD32(NV2A_BASE + 0x600140) & 1)) {          /* PCRTC vertical blank, if enabled */
             ST32RAW(NV2A_BASE + 0x600100, LD32(NV2A_BASE + 0x600100) | 1);
             nv2a_update_pmc();
@@ -550,8 +553,8 @@ static void *interrupt_thread(void *arg) {
             }
             run_dpc_queue();
         }
-        if (vblank) display_vblank();
         pthread_mutex_unlock(&gil);
+        if (vblank) display_vblank();            /* waits for the GPU and the display: not with the guest lock held */
     }
     return NULL;
 }

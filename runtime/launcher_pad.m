@@ -116,6 +116,7 @@ static NSString *pct(double v) { return [NSString stringWithFormat:@"%.0f%%", v 
     return self;
 }
 
+- (BOOL)capturing { return self.recording >= 0; }
 - (void)updateValueLabels {
     NSArray<NSSlider *> *sl = @[self.rumbleStrength, self.dzLeft, self.dzRight, self.sensRight, self.trig];
     for (NSUInteger i = 0; i < sl.count; i++) self.valueLabels[i].stringValue = pct(sl[i].doubleValue);

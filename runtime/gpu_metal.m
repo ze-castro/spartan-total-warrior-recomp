@@ -4,6 +4,7 @@
 #import <Metal/Metal.h>
 #import <CoreGraphics/CoreGraphics.h>
 #include <pthread.h>
+#include <arm_neon.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,17 +76,24 @@ static uint64_t h64(const void *p, size_t n, uint64_t h) {
     for (; n; n--, b++) h = (h ^ *b) * 1099511628211ull;
     return h;
 }
-/* Content hash of guest memory for texture change detection: four independent lanes so it runs at memory speed. */
+/* Content hash of guest memory for texture change detection. Every draw hashes its textures, so this is NEON: 64 bytes per step, multiplying the
+ * two halves of each keyed 64-bit word (the XXH3 accumulator); the key advances every step so that moving data around changes the result. */
 static uint64_t hash_mem(const uint8_t *p, size_t n) {
-    uint64_t h0 = 1469598103934665603ull, h1 = h0 ^ 0x9E3779B97F4A7C15ull, h2 = h0 ^ 0xC2B2AE3D27D4EB4Full, h3 = h0 ^ 0x165667B19E3779F9ull;
+    static const uint64_t seed[8] = { 0x9E3779B185EBCA87ull, 0xC2B2AE3D27D4EB4Full, 0x165667B19E3779F9ull, 0x85EBCA77C2B2AE63ull,
+                                      0x27D4EB2F165667C5ull, 0x1CAD21F72C81017Cull, 0xDB979083E96DD4DEull, 0x1F67B3B7A4A44072ull };
+    uint64x2_t key[4], acc[4];
+    for (int k = 0; k < 4; k++) { key[k] = vld1q_u64(seed + 2 * k); acc[k] = vld1q_u64(seed + 2 * (3 - k)); }
+    const uint64x2_t step = vdupq_n_u64(0x9E3779B97F4A7C15ull);
     size_t i = 0;
-    for (; i + 32 <= n; i += 32) {
-        uint64_t a, b, c, d;
-        memcpy(&a, p + i, 8); memcpy(&b, p + i + 8, 8); memcpy(&c, p + i + 16, 8); memcpy(&d, p + i + 24, 8);
-        h0 = (h0 ^ a) * 1099511628211ull; h1 = (h1 ^ b) * 1099511628211ull; h2 = (h2 ^ c) * 1099511628211ull; h3 = (h3 ^ d) * 1099511628211ull;
-        h0 ^= h0 >> 29; h1 ^= h1 >> 29; h2 ^= h2 >> 29; h3 ^= h3 >> 29;
-    }
-    return h64(p + i, n - i, h0 ^ (h1 * 31) ^ (h2 * 131) ^ (h3 * 1031));
+    for (; i + 64 <= n; i += 64)
+        for (int k = 0; k < 4; k++) {
+            uint64x2_t d = vreinterpretq_u64_u8(vld1q_u8(p + i + 16 * k)), x = veorq_u64(d, key[k]);
+            acc[k] = vmlal_u32(vaddq_u64(acc[k], vextq_u64(d, d, 1)), vmovn_u64(x), vshrn_n_u64(x, 32));
+            key[k] = vaddq_u64(key[k], step);
+        }
+    uint64_t lanes[8];
+    for (int k = 0; k < 4; k++) vst1q_u64(lanes + 2 * k, acc[k]);
+    return h64(p + i, n - i, h64(lanes, sizeof lanes, 1469598103934665603ull ^ n));
 }
 static uint64_t h64w(uint64_t h, uint64_t v) { return (h ^ v) * 1099511628211ull * 0x9E3779B97F4A7C15ull + (v >> 17); }
 
@@ -218,9 +226,24 @@ void gpu_sync(void) {                                       /* wait, and make th
     wait_gpu(1);
     pthread_mutex_unlock(&gpu_lock);
 }
-void gpu_wait_idle(void) {                                  /* wait only (fences, presenter): the hi textures are what is consumed */
+/* Wait only (fences, presenter): the hi textures are what is consumed. The lock is dropped while waiting, so the pusher keeps encoding the next
+ * frame while the GPU finishes this one. */
+void gpu_wait_idle(void) {
+    struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
     pthread_mutex_lock(&gpu_lock);
-    wait_gpu_ex(1, 0);
+    flush_locked(0);
+    id<MTLCommandBuffer> c = last_cb;
+    uint64_t seq = cb_seq;
+    pthread_mutex_unlock(&gpu_lock);
+    [c waitUntilCompleted];
+    fence_drain(seq);
+    pthread_mutex_lock(&gpu_lock);
+    if (!cb && last_cb == c) {                               /* nothing was submitted meanwhile: the GPU is idle */
+        for (int i = 0; i < ntargets; i++) targets[i].written = 0;
+        vring_off = 0;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    gpu_wait_n[1]++; gpu_wait_ns[1] += (uint64_t)(b.tv_sec - a.tv_sec) * 1000000000ull + (b.tv_nsec - a.tv_nsec);
     pthread_mutex_unlock(&gpu_lock);
 }
 
@@ -762,7 +785,7 @@ static MTLStencilOperation stencil_op(uint32_t op) {
 
 static id<MTLRenderPipelineState> get_pso(const GpuDraw *d, int ns) {
     /* Key from the state that changes the generated code, before building any shader text. */
-    uint64_t h = h64(d->vsh, 136 * 4 * sizeof(uint32_t), 1469598103934665603ull);
+    uint64_t h = hash_mem((const uint8_t *)d->vsh, 136 * 4 * sizeof(uint32_t));
     h = h64w(h, d->vsh_start);
     h = h64(&d->psh.control, sizeof d->psh.control, h);
     h = h64(d->psh.rgb_icw, sizeof d->psh.rgb_icw, h); h = h64(d->psh.rgb_ocw, sizeof d->psh.rgb_ocw, h);
@@ -870,8 +893,10 @@ void gpu_draw(const GpuDraw *d) {
                 d->consts[(96 - 38) * 4], d->consts[(96 - 38) * 4 + 1], d->consts[(96 - 38) * 4 + 2], d->consts[(96 - 38) * 4 + 3],
                 d->consts[(96 - 37) * 4], d->consts[(96 - 37) * 4 + 1], d->consts[(96 - 37) * 4 + 2], d->consts[(96 - 37) * 4 + 3], d->tex[0].enabled, d->cull_enable, d->stencil_enable);
     }
-    static int trace = -1;
-    if (trace < 0) trace = getenv("STW_DRAWTRACE") ? atoi(getenv("STW_DRAWTRACE")) : 0;
+    static int env_trace = -1;
+    if (env_trace < 0) env_trace = getenv("STW_DRAWTRACE") ? atoi(getenv("STW_DRAWTRACE")) : 0;
+    extern volatile int stw_capturing;
+    int trace = stw_capturing ? 3 : env_trace;
     if (trace > 1) {
         fprintf(stderr, "[draw+] verts=%u stages=%u ctl=%#x prog=%#x tex:", d->nverts, d->psh.control & 0xFF, d->psh.control, d->psh.stage_program);
         for (int i = 0; i < 4; i++) fprintf(stderr, " [%d en=%d f=%#x %ux%u @%#x]", i, d->tex[i].enabled, d->tex[i].format, d->tex[i].width, d->tex[i].height, d->tex[i].addr);

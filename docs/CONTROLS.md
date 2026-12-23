@@ -46,17 +46,22 @@ Mouse sensitivity is set in the launcher (the slider; 100% is the original 1/30 
 Any controller macOS supports works (Xbox, DualShock 4, DualSense, Switch Pro, MFi) over USB or Bluetooth, and can be plugged in or removed while the
 game runs: the game sees the insertion and removal like on the console. Up to four are used; controller 1 plays and shares port 1 with the keyboard and
 mouse (both work at once: buttons are combined, and for each stick whichever is pushed further wins). Further controllers appear as ports 2-4.
+Menu (Start / Options) on the controller also presses *Play* in the launcher, and the display is kept awake while you play.
+
+The default layout follows the game manual (L1 bow, R1 rage, L2 shield, R2 power). The in-game *Command List* uses Xbox names, so where it says
+*White* press L1, and where it says *Click L Thumbstick* press R1.
 
 Default layout (names are positions on an Xbox pad; PlayStation: Cross, Circle, Square, Triangle, L1/R1, Options, Create/Share):
 
 | Pad input | Game button |
 | --- | --- |
 | A / B / X / Y (bottom / right / left / top) | A / B / X / Y (analog pressure where the pad has it) |
-| LB / RB (bumpers) | Black / White |
+| LB (L1) | White: draw the bow |
+| RB (R1) | Left thumb click: rage attack (hold, then A or B) |
 | LT / RT (triggers, analog) | Left / right trigger |
 | Menu (Start / Options) | Start |
 | View (Back / Create / Share) | Back |
-| Left / right stick click | Left / right thumb |
+| Left / right stick click | Black / right thumb |
 | D-pad | D-pad |
 | Left / right stick | Move / camera |
 

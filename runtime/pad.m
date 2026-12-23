@@ -13,8 +13,10 @@
 
 #define MAXPADS 4
 
+/* The default follows the game manual's controller layout: L1 bow, R1 rage, L2 shield, R2 power. The Xbox game has the bow on White and rage
+ * on the left stick click, so the bumpers send those; Black moves to the physical stick click. */
 void stw_pad_defaults(StwPadCfg *c) {
-    static const int def[PO_COUNT] = { PS_A, PS_B, PS_X, PS_Y, PS_LB, PS_RB, PS_LT, PS_RT, PS_MENU, PS_OPTIONS, PS_LS, PS_RS, PS_DUP, PS_DDOWN, PS_DLEFT, PS_DRIGHT };
+    static const int def[PO_COUNT] = { PS_A, PS_B, PS_X, PS_Y, PS_LS, PS_LB, PS_LT, PS_RT, PS_MENU, PS_OPTIONS, PS_RB, PS_RS, PS_DUP, PS_DDOWN, PS_DLEFT, PS_DRIGHT };
     memcpy(c->map, def, sizeof def);
     c->dz_left = 0.05f; c->dz_right = 0.05f;         /* the OS already removes a little; the game adds its own ~0.27 on top */
     c->sens_right = 1.0f;
@@ -109,6 +111,11 @@ static void add_real(GCController *g) {
         if (slotList.count >= MAXPADS) return;
         StwPadSlot *s = [StwPadSlot new];
         s->gc = g; s->name = gc_name(g);
+        /* macOS takes some buttons for itself (Share takes screenshots, Home opens its games overlay): keep them for the game */
+        GCExtendedGamepad *eg = g.extendedGamepad;
+        eg.buttonHome.preferredSystemGestureState = GCSystemGestureStateDisabled;
+        eg.buttonOptions.preferredSystemGestureState = GCSystemGestureStateDisabled;
+        eg.buttonMenu.preferredSystemGestureState = GCSystemGestureStateDisabled;
         [slotList addObject:s];
         g.playerIndex = (GCControllerPlayerIndex)(slotList.count - 1);        /* lights the pad's player LED where it has one */
         if (getenv("STW_PADLOG")) fprintf(stderr, "[pad] connected: %s on port %lu\n", s->name.UTF8String, (unsigned long)slotList.count - 1);

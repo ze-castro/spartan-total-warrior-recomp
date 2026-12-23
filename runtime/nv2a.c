@@ -52,6 +52,16 @@ static volatile uint32_t swm_n;
 static void swm_note(uint32_t get, uint32_t data, uint32_t kind) { uint32_t i = __atomic_fetch_add(&swm_n, 1, __ATOMIC_RELAXED) & 31; swm_ring[i].get = get; swm_ring[i].data = data; swm_ring[i].kind = kind; }
 static volatile int pusher_stalled;                  /* a software method (NO_OPERATION with data) is waiting for the driver's ISR */
 
+/* Raise the software-method interrupt and hold the pusher until the ISR acknowledges it. The stall is set BEFORE the interrupt becomes visible:
+ * the interrupt thread can be running the ISR already, and an acknowledgement that came first would leave the pusher stalled for good. */
+void nv2a_update_pmc(void);
+static void raise_software_method(void) {
+    pusher_stalled = 1;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    ST32RAW(REG(0x400100), LD32(REG(0x400100)) | (1u << 20));      /* INTR: error */
+    nv2a_update_pmc();
+}
+
 /* ---- instance memory: RAMHT (handle -> object instance) and DMA objects ---- */
 #define PRAMIN(off) (NV2A_PRAMIN + (off))
 
@@ -192,7 +202,7 @@ static void push_u32(uint32_t **v, uint32_t *n, uint32_t *cap, uint32_t x) {
 static float f32(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 
 /* Decode one attribute value from guest memory at `p` into out[4] (missing components: 0,0,0,1). */
-static void decode_attr(uint32_t type, uint32_t count, const uint8_t *p, float out[4]) {
+static inline __attribute__((always_inline)) void decode_attr(uint32_t type, uint32_t count, const uint8_t *p, float out[4]) {
     out[0] = out[1] = out[2] = 0; out[3] = 1;
     switch (type) {
     case 2:  { uint32_t w[4]; memcpy(w, p, 4 * (count < 4 ? count : 4)); for (uint32_t i = 0; i < count && i < 4; i++) out[i] = f32(w[i]); } break;
@@ -213,6 +223,25 @@ static uint32_t type_size(uint32_t type) { return type == 2 ? 4 : (type == 1 || 
 
 /* One bound vertex array, resolved once per draw (the DMA object lookup is far too slow to repeat per vertex). */
 typedef struct { uint32_t base, stride, type, count; } ArrAttr;
+
+/* One attribute of every unique vertex. The calls below pass constant formats, so each case compiles to its own tight loop. */
+static void decode_array(const ArrAttr *a, const uint32_t *uid, uint32_t n, float *out, uint32_t step) {
+#define RUN(T, C) for (uint32_t u = 0; u < n; u++) decode_attr(T, C, G + (uint32_t)(a->base + uid[u] * a->stride), out + (size_t)u * step)
+    switch (a->type << 4 | a->count) {
+    case 0x04: RUN(0, 4); break;
+    case 0x21: RUN(2, 1); break;
+    case 0x22: RUN(2, 2); break;
+    case 0x23: RUN(2, 3); break;
+    case 0x24: RUN(2, 4); break;
+    case 0x44: RUN(4, 4); break;
+    case 0x52: RUN(5, 2); break;
+    case 0x54: RUN(5, 4); break;
+    case 0x12: RUN(1, 2); break;
+    case 0x61: RUN(6, 1); break;
+    default: RUN(a->type, a->count); break;
+    }
+#undef RUN
+}
 
 /* Growable scratch buffers that live across draws (flush_draw only runs on the device thread). */
 static void *scratch(void **p, size_t *cap, size_t need) {
@@ -288,8 +317,10 @@ static void fill_draw(GpuDraw *g) {
 }
 
 static void flush_draw(void) {
-    static int trace = -1;
-    if (trace < 0) trace = getenv("STW_DRAWTRACE") != NULL;
+    static int env_trace = -1;
+    if (env_trace < 0) env_trace = getenv("STW_DRAWTRACE") != NULL;
+    extern volatile int stw_capturing;
+    int trace = env_trace || stw_capturing;
     if (trace && getenv("STW_ATTRS")) {
         fprintf(stderr, "[attrs]");
         for (int i = 0; i < 16; i++) if (pg.va[i].count) fprintf(stderr, " a%d(t%u c%u s%u o%#x)", i, pg.va[i].type, pg.va[i].count, pg.va[i].stride, pg.va[i].offset);
@@ -353,11 +384,7 @@ static void flush_draw(void) {
         nsub = total;
         vstride = nact ? nact : 1;
         float *vb = scratch((void **)&vtx_buf, &vtx_cap, (size_t)nuniq * vstride * 16);
-        for (uint32_t u = 0; u < nuniq; u++) {
-            float *v = vb + (size_t)u * vstride * 4;
-            for (uint32_t a = 0; a < nact; a++)
-                decode_attr(arr[a].type, arr[a].count, G + (uint32_t)(arr[a].base + uid[u] * arr[a].stride), v + a * 4);
-        }
+        for (uint32_t a = 0; a < nact; a++) decode_array(&arr[a], uid, nuniq, vb + a * 4, vstride * 4);
         vsrc = vb;
     } else if (pg.n_imm) {                                  /* immediate mode: every vertex carries all 16 attributes */
         nsub = nuniq = pg.n_imm; vstride = 16; mask = 0xFFFF; vsrc = pg.imm;
@@ -407,10 +434,8 @@ static void kelvin_method(uint32_t method, uint32_t data) {
             ST32RAW(REG(0x400704), (0u << 20) | (pg.cur_sub << 16) | method);    /* TRAPPED_ADDR: chid, subchannel, method */
             ST32RAW(REG(0x400708), data);                                  /* TRAPPED_DATA_LOW */
             ST32RAW(REG(0x400108), 1);                                     /* NSOURCE: notification */
-            ST32RAW(REG(0x400100), LD32(REG(0x400100)) | (1u << 20));      /* INTR: error */
             swm_note(LD32(NV2A_USER + 0x44), data, 1);
-            pusher_stalled = 1;
-            nv2a_update_pmc();
+            raise_software_method();
         }
         break;
     case 0x1d6c: pg.semaphore_offset = data; break;                       /* SET_SEMAPHORE_OFFSET */
@@ -622,10 +647,8 @@ static void slot_watch(void) {
         ST32RAW(REG(0x400704), 0x100);                                         /* TRAPPED_ADDR: subchannel 0, NO_OPERATION */
         ST32RAW(REG(0x400708), data);
         ST32RAW(REG(0x400108), 1);
-        ST32RAW(REG(0x400100), LD32(REG(0x400100)) | (1u << 20));
         swm_note(get, data, 3);
-        pusher_stalled = 1;
-        nv2a_update_pmc();
+        raise_software_method();
         wslot[i].state = 0;
     }
 }
@@ -677,6 +700,7 @@ static void *device_thread(void *arg) {
     gpu_trace = getenv("STW_GPUTRACE") ? atoi(getenv("STW_GPUTRACE")) : 0;
     struct timespec t0;
     clock_gettime(CLOCK_MONOTONIC, &t0);
+    const int want_methods = getenv("STW_METHODS") != NULL, want_fps = getenv("STW_FPS") != NULL;
     for (;;) {
         struct timespec t;
         clock_gettime(CLOCK_MONOTONIC, &t);
@@ -708,7 +732,7 @@ static void *device_thread(void *arg) {
                 rt_dump_rings();
             }
         }
-        if (getenv("STW_METHODS")) {
+        if (want_methods) {
             static struct timespec lm; if (!lm.tv_sec) lm = t;
             if (t.tv_sec - lm.tv_sec >= 30) {
                 lm = t;
@@ -717,7 +741,7 @@ static void *device_thread(void *arg) {
                 fprintf(stderr, "\n");
             }
         }
-        if (getenv("STW_FPS")) {
+        if (want_fps) {
             static struct timespec last; static uint32_t f0, d0;
             if (!last.tv_sec) last = t;
             if (t.tv_sec - last.tv_sec >= 1) {
@@ -737,7 +761,10 @@ static void *device_thread(void *arg) {
                     guest_heap_stats(&u, &pm, &pk, &na, &nf);
                     fprintf(stderr, "[heap] in use %llu KB + permanent %llu KB (peak %llu KB), %llu allocs / %llu frees\n", u >> 10, pm >> 10, pk >> 10, na, nf);
                 }
-                if (getenv("STW_STALLDUMP") && stat_frames - f0 <= 1) { fprintf(stderr, "[stall] recent guest calls per thread:\n"); rt_dump_rings(); kobj_dump_waits(); }
+                if (getenv("STW_STALLDUMP") && stat_frames - f0 <= 1) { fprintf(stderr, "[stall] put=%#x get=%#x stalled=%d flip_stall=%d flip=%u/%u intr=%#x/%#x en=%#x vblank_en=%#x run=%u:%#x\n", LD32(NV2A_USER + 0x40), LD32(NV2A_USER + 0x44), pusher_stalled, flip_stall, flip_write, flip_read,
+                    LD32(REG(0x100)), LD32(REG(0x400100)), LD32(REG(0x140)), LD32(REG(0x600140)), run.rem, run.method);
+                    for (int i = 0; i < 6; i++) { uint32_t j = (swm_n - 1 - i) & 31; fprintf(stderr, "[stall] swm get=%#x data=%#x kind=%u\n", swm_ring[j].get, swm_ring[j].data, swm_ring[j].kind); }
+                    rt_dump_rings(); kobj_dump_waits(); }
                 f0 = stat_frames; d0 = stat_draws; last = t;
             }
         }
@@ -776,8 +803,12 @@ void mmio_write(uint32_t addr, int size, uint64_t value) {
     case 0x001100: case 0x002100: case 0x009100: case 0x400100: case 0x600100:
         /* PBUS / PFIFO / PTIMER / PGRAPH / PCRTC INTR_0: write 1 to clear */
         ST32RAW(addr, LD32(addr) & ~v);
-        if (off == 0x400100 && !(LD32(addr) & (1u << 20))) { if (pusher_stalled) swm_note(LD32(NV2A_USER + 0x44), 0, 2); pusher_stalled = 0; }      /* the ISR acknowledged the software method */
+        if (off == 0x400100 && (v & (1u << 20))) { if (pusher_stalled) swm_note(LD32(NV2A_USER + 0x44), 0, 2); pusher_stalled = 0; }      /* the ISR acknowledged the software method */
         nv2a_update_pmc();
+        return;
+    case 0x008704:                                     /* PVIDEO_STOP: stopping releases both overlay buffers. D3D spins on */
+        ST32RAW(addr, v);                              /* BUFFER reading 0 when a movie ends (else: black screen forever) */
+        if (v & 1) ST32RAW(REG(0x8700), 0);
         return;
     case 0x003214: case 0x002400:                      /* PFIFO CACHE1 / RUNOUT status: hardware-owned */
         return;
