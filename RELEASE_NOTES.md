@@ -1,5 +1,13 @@
 # Spartan: Total Warrior for macOS 1.0.2
 
+## Not yet released (in the source, not in the 1.0.2 download)
+
+* **120 fps mode**, picked under *Frame rate* in the launcher. The game runs at normal speed; if the Mac cannot keep up it slows down.
+* **Fixed: doubled swords and a shifted glow around characters.**
+* **Fixed: black screen for good when the title screen's attract movie ended.**
+* **Fixed:** a rare hang in the graphics processing, and a frame timer that drifted below 60 fps.
+* **Controllers:** the default layout follows the game manual (L1 bow, R1 rage), *Menu* presses *Play* in the launcher, and the display stays awake.
+
 ## What's new in 1.0.2
 
 **Fixed: a direction key could stay stuck after using Cmd.** macOS does not send key-up events for other keys while Cmd is held. If you held a

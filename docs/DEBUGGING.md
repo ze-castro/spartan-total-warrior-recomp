@@ -40,6 +40,14 @@ Everything is controlled by environment variables; run from the project folder.
 `STW_DUMPAFTER=<s>`, `STW_TRACEFN=<addr>`, `STW_WATCH=<guest addr>`, `STW_PROTECT=<addr>`, `STW_STALLDUMP` (what every thread waits on when
 frames stop). `tools/gdis.py <addr> [n]` disassembles guest code.
 
+## Capturing a graphics problem
+
+`STW_CAPTURE=captures ./build/stw`, then press `F8` (`fn+F8` on a MacBook) while it is on screen. Each capture writes what was drawn (`capN.log`), the
+picture at 640x480 (`capN.ppm`) and guest memory (`capN.ram`, about 64 MB). `captures/` is ignored by git: it contains game data.
+`STW_CAPTURE_AT=<second>` captures by itself in headless runs, and `STW_SCRIPT_VT=1` times `STW_SCRIPT` by game seconds, so runs can be compared.
+
+The `possible stuck poll loop` message can be a false alarm: the loop count is per thread and never reset, so long play reaches it.
+
 ## Controllers
 
 `STW_FAKEPAD=<n>` starts with n fake controllers (the only way to test a pad in headless runs); `STW_FAKEPAD_SCRIPT="2:plug;5:a=1,lt=0.6,lx=0.8;6:a=0;9:unplug"` is

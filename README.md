@@ -49,12 +49,12 @@ the game and your CPU, which is why it can render far above the Xbox's 480 lines
 
 | Feature              | What you get                                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Native speed**     | the game's code runs as native ARM64; about 55–60 fps in menus, cutscenes and the first areas on an M-series Mac          |
+| **Native speed**     | the game's code runs as native ARM64; 60 fps as on the console, or 120 fps at normal game speed (source builds; not in the 1.0.2 download yet) |
 | **Resolution**       | Original (480 lines), 720p, 1080p, 1440p or 2160p, with 8x anisotropic filtering; change it live with `F1` / `F2`         |
 | **Widescreen**       | a real 16:9 view built by the game itself, with the HUD kept in proportion (or the original 4:3)                          |
 | **Image quality**    | FXAA or 2x / 4x MSAA, contrast-adaptive sharpening, smoother bloom                                                        |
-| **Controls**         | keyboard and mouse with **every action rebindable**, plus controller support (not yet tested on real hardware)            |
-| **Launcher**         | pick your disc, resolution, aspect ratio, mouse sensitivity, Metal performance HUD and full screen before the game starts |
+| **Controls**         | keyboard and mouse with **every action rebindable**, plus controller support (tried with one Bluetooth pad)               |
+| **Launcher**         | pick your disc, resolution, aspect ratio, frame rate, mouse sensitivity, Metal performance HUD and full screen            |
 | **Playable**         | intro movies, cutscenes, audio, saving and loading, the first chapter and one arena (see Progress)                        |
 | **Downloadable app** | a normal `.app`: open it, point it at your disc, and it prepares the game for your Mac on the first run                   |
 
@@ -124,7 +124,7 @@ The downloadable app is built with `scripts/make_app.sh`. Details and troublesho
 
 ## 🧭 Progress
 
-<p align="center"><img src="assets/progress.svg" alt="Verified so far: 32% (9 of 28 checks passed)" width="760"></p>
+<p align="center"><img src="assets/progress.svg" alt="Verified so far: 36% (10 of 28 checks passed)" width="760"></p>
 
 Chapter 1, one arena, the menus, saves, audio, graphics and input are verified; the rest is **untested, not known to be broken**. How the 28 checks are
 counted: [docs/STATUS.md](docs/STATUS.md). Still missing:
@@ -133,8 +133,7 @@ counted: [docs/STATUS.md](docs/STATUS.md). Still missing:
 | ---------------------- | ------------------------------------------------------------------------------------------- |
 | Chapters 2 to 14       | not played yet, boss fights included                                                        |
 | Five of the six arenas | not played yet                                                                              |
-| Game controllers       | implemented, never tried on real hardware                                                   |
-| Heavy combat           | frame rate only measured in menus, cutscenes and the first area (about 55 to 60 fps there)  |
+| Heavy combat           | frame rate only measured in menus, cutscenes and the first area; 120 may slow down there    |
 | Known bugs             | `Enter` is sometimes ignored (use `Esc`); the glow ring in front of treasure chests is missing |
 
 Only the **PAL** release is supported. Found something else? [Open an issue](https://github.com/ze-castro/spartan-total-warrior-recomp/issues) with

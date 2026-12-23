@@ -41,5 +41,5 @@ go through `mmio_write()`.
 ## Frame flow
 
 The game builds a push buffer; writing `DMA_PUT` wakes the pusher thread, which decodes commands. Draw commands are batched into Metal
-command buffers (one render target at a time); fences, semaphores and software-method interrupts are signalled in order. A 60 Hz timer plays
-the vblank: it raises the interrupt the game's driver expects, performs the flip and presents the scan-out surface.
+command buffers (one render target at a time); fences, semaphores and software-method interrupts are signalled in order. A timer at 60 Hz (or 120, with the game's time
+step changed to match) plays the vblank: it raises the interrupt the game's driver expects, performs the flip and presents the scan-out surface.

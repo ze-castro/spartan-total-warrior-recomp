@@ -36,9 +36,13 @@ Not at the moment. It needs an Apple Silicon Mac. A Vulkan renderer for other pl
 Yes. Pick a real 16:9 view (or the original 4:3) and a resolution from 480 lines up to 2160p in the launcher, and change the resolution live in game
 with `F1` / `F2`. 2160p with 4x MSAA has not been tested. See [WIDESCREEN.md](WIDESCREEN.md) for how it works and its limits.
 
+**Can it run faster than 60 fps?**
+Yes, at 120: choose it under *Frame rate* in the launcher. The game still runs at normal speed. You need a display of 120 Hz or more, and if your Mac
+cannot keep up the game goes into slow motion instead of skipping frames. It is in the source but not yet in the 1.0.2 download.
+
 **Can I use a controller?**
-Controller support is implemented (Xbox, PlayStation and Switch Pro pads, with rumble and rebinding in the launcher), but it has never been tried on
-real hardware, so reports are welcome. See [CONTROLS.md](CONTROLS.md).
+Yes: Xbox, PlayStation and Switch Pro pads, with rumble and rebinding in the launcher. It has only been tried with one Bluetooth pad so far, so reports
+are welcome. See [CONTROLS.md](CONTROLS.md).
 
 **macOS says the app can't be opened.**
 The app is not signed with an Apple developer account. Right-click it, choose **Open**, then **Open** again. Or run
